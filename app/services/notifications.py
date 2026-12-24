@@ -130,7 +130,8 @@ def _resolve_stale(
 
 def check_low_stock(db: Session) -> tuple[int, int]:
     """
-    Compare each active medicine's total stock against its minimum_stock.
+    Compare each active medicine's sellable stock against its minimum_stock.
+    Expired batches do not count; check_expired_batches reports those.
 
     Severity rules
     --------------

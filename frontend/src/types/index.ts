@@ -123,7 +123,11 @@ export interface Medicine {
   is_active: boolean;
   created_at?: string;
   updated_at?: string;
+  /** Everything on the shelf, expired batches included. */
   total_stock?: number;
+  /** What may be sold. Use this wherever a quantity is offered to staff. */
+  sellable_stock?: number;
+  expired_stock?: number;
   drug_family?: DrugFamily | null;
   dosage_form?: DosageForm | null;
   active_ingredients?: MedicineActiveIngredient[];
@@ -144,7 +148,7 @@ export interface MedicineBatch {
 
 export interface LowStockItem {
   medicine_id: string;
-  medicine_name: string;
+  name: string;
   barcode?: string | null;
   current_stock: number;
   minimum_stock: number;
@@ -157,8 +161,8 @@ export interface ExpiringItem {
   batch_number?: string | null;
   expiry_date: string;
   quantity: number;
-  days_until_expiry: number;
-  is_expired: boolean;
+  /** Negative once the batch has expired. */
+  days_left: number;
   severity: "critical" | "warning";
 }
 

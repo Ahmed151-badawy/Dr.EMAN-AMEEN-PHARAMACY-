@@ -1011,7 +1011,8 @@ export const Medicines: React.FC<MedicinesProps> = ({ initialSearch }) => {
                 </thead>
                 <tbody>
                   {medicinesList.map((med) => {
-                    const stock = (med as any).total_stock ?? 0;
+                    const stock = med.sellable_stock ?? 0;
+                    const expired = med.expired_stock ?? 0;
                     const isLow = stock > 0 && stock <= med.minimum_stock;
                     const isOut = stock <= 0;
 
@@ -1097,6 +1098,11 @@ export const Medicines: React.FC<MedicinesProps> = ({ initialSearch }) => {
                             <Badge variant="success">
                               {formatPackagingBreakdown(stock, med.package_units, direction === "rtl", med.base_unit_name)}
                             </Badge>
+                          )}
+                          {expired > 0 && (
+                            <div style={{ marginTop: "0.25rem" }}>
+                              <Badge variant="danger">{t("medicines.expiredStock", { count: expired })}</Badge>
+                            </div>
                           )}
                         </td>
                         <td style={{ padding: "0.875rem 1rem" }}>
@@ -1210,7 +1216,7 @@ export const Medicines: React.FC<MedicinesProps> = ({ initialSearch }) => {
                   {lowStockList.map((item) => (
                     <tr key={item.medicine_id} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
                       <td style={{ padding: "0.875rem 1rem", fontWeight: 700, color: "var(--color-text)" }}>
-                        {item.medicine_name}
+                        {item.name}
                       </td>
                       <td style={{ padding: "0.875rem 1rem", color: "var(--color-text-muted)" }}>
                         {item.barcode || "—"}
@@ -1283,13 +1289,13 @@ export const Medicines: React.FC<MedicinesProps> = ({ initialSearch }) => {
                         {item.quantity}
                       </td>
                       <td style={{ padding: "0.875rem 1rem" }}>
-                        {item.is_expired ? (
+                        {item.days_left < 0 ? (
                           <Badge variant="danger">
-                            {t("medicines.expired")} ({t("medicines.expiredAgo", { days: Math.abs(item.days_until_expiry) })})
+                            {t("medicines.expired")} ({t("medicines.expiredAgo", { days: Math.abs(item.days_left) })})
                           </Badge>
                         ) : (
                           <Badge variant="warning">
-                            {t("medicines.daysRemaining", { days: item.days_until_expiry })}
+                            {t("medicines.daysRemaining", { days: item.days_left })}
                           </Badge>
                         )}
                       </td>
@@ -1508,12 +1514,17 @@ export const Medicines: React.FC<MedicinesProps> = ({ initialSearch }) => {
                 <div style={{ color: "var(--color-text-muted)" }}>{t("medicines.currentStock")}</div>
                 <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--color-text)", marginTop: "0.2rem" }}>
                   {formatPackagingBreakdown(
-                    (selectedMedicine as any).total_stock ?? 0,
+                    selectedMedicine.sellable_stock ?? 0,
                     selectedMedicine.package_units,
                     direction === "rtl",
                     selectedMedicine.base_unit_name
                   )}
                 </div>
+                {(selectedMedicine.expired_stock ?? 0) > 0 && (
+                  <div style={{ marginTop: "0.25rem" }}>
+                    <Badge variant="danger">{t("medicines.expiredStock", { count: selectedMedicine.expired_stock ?? 0 })}</Badge>
+                  </div>
+                )}
               </div>
               <div>
                 <div style={{ color: "var(--color-text-muted)" }}>{t("medicines.minimumStock")}</div>

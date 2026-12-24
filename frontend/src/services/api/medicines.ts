@@ -13,6 +13,8 @@ import {
 export interface MedicineScanResult {
   medicine: Medicine;
   total_stock: number;
+  sellable_stock: number;
+  expired_stock: number;
   batches_fefo: MedicineBatch[];
   matched_unit?: MedicinePackageUnit | null;
 }

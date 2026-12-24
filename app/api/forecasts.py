@@ -33,7 +33,7 @@ from app.services.forecasting import (
     get_daily_demand_series,
     sync_forecast_notifications,
 )
-from app.services.inventory import get_total_stock
+from app.services.inventory import get_sellable_stock
 
 router = APIRouter(prefix="/forecasts", tags=["forecasts"])
 
@@ -81,7 +81,7 @@ def list_forecasts(
         if fc is None:
             fc = compute_medicine_forecast(db, med)
 
-        current_stock = get_total_stock(db, med.id)
+        current_stock = get_sellable_stock(db, med.id)
         days_until = None
         if fc.predicted_stockout_date is not None:
             days_until = max(0, (fc.predicted_stockout_date - today).days)
@@ -154,7 +154,7 @@ def get_medicine_forecast(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Medicine not found")
 
     today = date.today()
-    current_stock = get_total_stock(db, med.id)
+    current_stock = get_sellable_stock(db, med.id)
 
     # Get latest snapshot or compute
     fc = db.scalar(

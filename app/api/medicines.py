@@ -71,6 +71,12 @@ def _get_medicine_or_404(db: Session, medicine_id: uuid.UUID) -> Medicine:
     return medicine
 
 
+def _stock_levels(db: Session, medicine_id: uuid.UUID) -> dict[str, int]:
+    total = inventory_service.get_total_stock(db, medicine_id)
+    sellable = inventory_service.get_sellable_stock(db, medicine_id)
+    return {"total_stock": total, "sellable_stock": sellable, "expired_stock": total - sellable}
+
+
 # Columns that are NOT NULL in the database: an explicit null from a client is ignored
 # instead of crashing with a 500 at commit time.
 _NON_NULLABLE_FIELDS = {
@@ -361,24 +367,25 @@ def list_medicines(
             )
         )
 
-    # Stock filter is applied in SQL (before pagination) so pages are complete
+    # Stock filter is applied in SQL (before pagination) so pages are complete.
+    # Expired batches do not count as stock.
     if stock_status in ("out_of_stock", "in_stock", "low_stock"):
         stock_sq = (
             select(
                 MedicineBatch.medicine_id.label("medicine_id"),
-                func.sum(MedicineBatch.quantity).label("qty"),
+                inventory_service.sellable_quantity().label("qty"),
             )
             .group_by(MedicineBatch.medicine_id)
             .subquery()
         )
-        total_expr = func.coalesce(stock_sq.c.qty, 0)
+        sellable_expr = func.coalesce(stock_sq.c.qty, 0)
         stmt = stmt.outerjoin(stock_sq, stock_sq.c.medicine_id == Medicine.id)
         if stock_status == "out_of_stock":
-            stmt = stmt.where(total_expr <= 0)
+            stmt = stmt.where(sellable_expr <= 0)
         elif stock_status == "in_stock":
-            stmt = stmt.where(total_expr > 0)
+            stmt = stmt.where(sellable_expr > 0)
         else:
-            stmt = stmt.where(total_expr <= Medicine.minimum_stock)
+            stmt = stmt.where(sellable_expr <= Medicine.minimum_stock)
 
     search_term = (q or query or "").strip()
     if search_term:
@@ -413,12 +420,10 @@ def list_medicines(
 
     results: list[MedicineWithStock] = []
     for m in medicines:
-        total_stock = inventory_service.get_total_stock(db, m.id)
-
         results.append(
             MedicineWithStock(
                 **MedicineOut.model_validate(m).model_dump(),
-                total_stock=total_stock,
+                **_stock_levels(db, m.id),
             )
         )
 
@@ -449,7 +454,7 @@ def scan_barcode(
     POS barcode scan flow:
     1. Check medicines.barcode
     2. Check medicine_package_units.barcode
-    Returns medicine, total base stock, FEFO batches, and matched_unit.
+    Returns medicine, stock levels, sellable FEFO batches, and matched_unit.
     """
     matched_unit: MedicinePackageUnit | None = None
     barcode_clean = barcode.strip()
@@ -487,7 +492,7 @@ def scan_barcode(
     batches = inventory_service.get_fefo_batches(db, medicine.id)
     return MedicineScanResult(
         medicine=MedicineOut.model_validate(medicine),
-        total_stock=sum(b.quantity for b in batches),
+        **_stock_levels(db, medicine.id),
         batches_fefo=[MedicineBatchOut.model_validate(b) for b in batches],
         matched_unit=MedicinePackageUnitOut.model_validate(matched_unit) if matched_unit else None,
     )
@@ -502,7 +507,7 @@ def get_medicine(
     medicine = _get_medicine_or_404(db, medicine_id)
     return MedicineWithStock(
         **MedicineOut.model_validate(medicine).model_dump(),
-        total_stock=inventory_service.get_total_stock(db, medicine.id),
+        **_stock_levels(db, medicine.id),
     )
 
 

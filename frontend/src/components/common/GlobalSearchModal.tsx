@@ -501,7 +501,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               {medicines.map((med) => {
                 const globalIdx = flatResults.findIndex((r) => r.type === "medicine" && r.data.id === med.id);
                 const isSelected = globalIdx === selectedIndex;
-                const totalStock = (med as any).total_stock ?? 0;
+                const stock = med.sellable_stock ?? 0;
                 return (
                   <div
                     key={`med-${med.id}`}
@@ -576,9 +576,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                         {Number(med.selling_price).toFixed(2)} {direction === "rtl" ? "ج.م" : "EGP"}
                       </div>
                       <div style={{ fontSize: "0.75rem" }}>
-                        {totalStock > 0 ? (
+                        {stock > 0 ? (
                           <span style={{ color: "var(--color-success)" }}>
-                            {direction === "rtl" ? `المخزون: ${totalStock}` : `Stock: ${totalStock}`}
+                            {direction === "rtl" ? `المخزون: ${stock}` : `Stock: ${stock}`}
                           </span>
                         ) : (
                           <span style={{ color: "var(--color-danger)" }}>

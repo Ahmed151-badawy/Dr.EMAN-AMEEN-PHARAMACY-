@@ -677,7 +677,8 @@ export const POS: React.FC = () => {
                   }}
                 >
                   {searchResults.map((med, idx) => {
-                    const stock = (med as any).total_stock ?? 0;
+                    const stock = med.sellable_stock ?? 0;
+                    const expired = med.expired_stock ?? 0;
                     const isOutOfStock = stock <= 0;
                     const isLowStock = stock > 0 && stock <= med.minimum_stock;
                     const isHighlighted = idx === highlightedIndex;
@@ -789,6 +790,11 @@ export const POS: React.FC = () => {
                                   {formatPackagingBreakdown(stock, med.package_units, direction === "rtl", med.base_unit_name)}
                                 </Badge>
                               )}
+                              {expired > 0 && (
+                                <div style={{ marginTop: "0.25rem" }}>
+                                  <Badge variant="danger">{t("medicines.expiredStock", { count: expired })}</Badge>
+                                </div>
+                              )}
                             </div>
                           </div>
 
@@ -852,7 +858,7 @@ export const POS: React.FC = () => {
                   }}
                 >
                   {quickAccessProducts.map((med) => {
-                    const stock = (med as any).total_stock ?? 0;
+                    const stock = med.sellable_stock ?? 0;
                     return (
                       <div
                         key={med.id}

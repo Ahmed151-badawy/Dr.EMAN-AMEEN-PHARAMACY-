@@ -18,7 +18,7 @@ from app.models.sale import Sale, SaleItem, SaleReturn, SaleStatus, PaymentMetho
 from app.models.user import User
 from app.schemas.sale import SaleCreate, SaleReturnCreate
 from app.services.credit import calculate_customer_balance
-from app.services.inventory import record_movement
+from app.services.inventory import get_sellable_stock, get_total_stock, not_expired, record_movement
 from app.core.controlled_policy import validate_controlled_sale_compliance
 
 
@@ -41,6 +41,7 @@ def _allocate_fefo_item(
     """
     Lock and reserve stock for one cart line, supporting packaging units.
     Converts selling unit quantity to base unit quantity, then allocates in FEFO order.
+    Expired batches are never used, even when nothing else is left.
     """
     medicine = db.get(Medicine, medicine_id)
     if medicine is None or not medicine.is_active:
@@ -104,7 +105,7 @@ def _allocate_fefo_item(
 
     batches = db.scalars(
         select(MedicineBatch)
-        .where(MedicineBatch.medicine_id == medicine_id, MedicineBatch.quantity > 0)
+        .where(MedicineBatch.medicine_id == medicine_id, MedicineBatch.quantity > 0, not_expired())
         .order_by(MedicineBatch.expiry_date.asc())
         .with_for_update()
     ).all()
@@ -146,13 +147,15 @@ def _allocate_fefo_item(
 
     if remaining_base > 0:
         available_base = base_quantity_needed - remaining_base
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Insufficient stock for '{medicine.name}': requested {quantity} {unit_name} "
-                f"({base_quantity_needed} base units), only {available_base} base units available"
-            ),
+        detail = (
+            f"Insufficient stock for '{medicine.name}': requested {quantity} {unit_name} "
+            f"({base_quantity_needed} base units), only {available_base} base units available"
         )
+        # The cashier may be looking at boxes that are on the shelf but may not be sold
+        expired = get_total_stock(db, medicine_id) - get_sellable_stock(db, medicine_id)
+        if expired > 0:
+            detail += f". {expired} expired base units cannot be sold and must be written off"
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
     # Adjust rounding discrepancy on total_price if split across batches
     if len(allocations) > 1:
