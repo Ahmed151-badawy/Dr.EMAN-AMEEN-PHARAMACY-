@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, timedelta
 
-from sqlalchemy import select, func
+from sqlalchemy import case, select, func
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -9,8 +9,24 @@ from app.models.inventory_movement import InventoryMovement, MovementReason
 from app.models.medicine import Medicine, MedicineBatch
 
 
+def not_expired():
+    """
+    SQL condition for batches that may still be sold. A batch can be sold up to and
+    including its expiry date; the EXPIRED notification uses the same boundary.
+    """
+    return MedicineBatch.expiry_date >= date.today()
+
+
+def sellable_quantity():
+    """SQL sum of the units that may still be sold (0 when there are none)."""
+    return func.coalesce(func.sum(case((not_expired(), MedicineBatch.quantity), else_=0)), 0)
+
+
 def get_total_stock(db: Session, medicine_id: uuid.UUID) -> int:
-    """Sum of quantity across all batches of a medicine."""
+    """
+    Everything on the shelf, expired batches included. Use get_sellable_stock for
+    anything that asks how much is available.
+    """
     total = db.scalar(
         select(func.coalesce(func.sum(MedicineBatch.quantity), 0)).where(
             MedicineBatch.medicine_id == medicine_id
@@ -19,17 +35,23 @@ def get_total_stock(db: Session, medicine_id: uuid.UUID) -> int:
     return int(total or 0)
 
 
+def get_sellable_stock(db: Session, medicine_id: uuid.UUID) -> int:
+    """Units that can still be sold: all batches that have not expired."""
+    return int(db.scalar(select(sellable_quantity()).where(MedicineBatch.medicine_id == medicine_id)) or 0)
+
+
 def get_fefo_batches(db: Session, medicine_id: uuid.UUID) -> list[MedicineBatch]:
     """
-    Batches with stock remaining, ordered First-Expiry-First-Out: the batch
+    Batches that can be sold, ordered First-Expiry-First-Out: the batch
     expiring soonest comes first. This is the order dispensing should always
     follow so we don't end up with unsold near-expired stock while newer
-    batches get sold first.
+    batches get sold first. Expired batches are left out: they have to be
+    written off, never dispensed.
     """
     return list(
         db.scalars(
             select(MedicineBatch)
-            .where(MedicineBatch.medicine_id == medicine_id, MedicineBatch.quantity > 0)
+            .where(MedicineBatch.medicine_id == medicine_id, MedicineBatch.quantity > 0, not_expired())
             .order_by(MedicineBatch.expiry_date.asc())
         )
     )
@@ -67,20 +89,20 @@ def record_movement(
 
 def get_low_stock_medicines(db: Session) -> list[dict]:
     """
-    Rule-based (non-AI) low stock check: total stock across all batches vs.
-    the medicine's minimum_stock. This must keep working even if the AI
-    forecasting service (Phase 7) is unavailable.
+    Rule-based (non-AI) low stock check: sellable stock (expired batches do not
+    count) vs. the medicine's minimum_stock. This must keep working even if the
+    AI forecasting service (Phase 7) is unavailable.
     """
     medicines = db.scalars(select(Medicine).where(Medicine.is_active.is_(True))).all()
     results = []
     for med in medicines:
-        total = get_total_stock(db, med.id)
-        if total <= med.minimum_stock:
+        available = get_sellable_stock(db, med.id)
+        if available <= med.minimum_stock:
             results.append(
                 {
                     "medicine_id": med.id,
                     "name": med.name,
-                    "current_stock": total,
+                    "current_stock": available,
                     "minimum_stock": med.minimum_stock,
                 }
             )

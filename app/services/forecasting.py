@@ -36,7 +36,7 @@ from app.models.notification import (
     NotificationSeverity,
     NotificationType,
 )
-from app.services.inventory import get_total_stock
+from app.services.inventory import get_sellable_stock
 
 
 # ---------------------------------------------------------------------------
@@ -351,7 +351,7 @@ def compute_medicine_forecast(
         daily_demand = calculate_moving_average(values)
 
     # 3. Stockout prediction
-    current_stock = get_total_stock(db, medicine.id)
+    current_stock = get_sellable_stock(db, medicine.id)
     predicted_stockout_date, days_until = calculate_stockout_date(
         current_stock, daily_demand, as_of
     )
@@ -448,7 +448,7 @@ def sync_forecast_notifications(
         if not med or not med.is_active:
             continue
 
-        current_stock = get_total_stock(db, med.id)
+        current_stock = get_sellable_stock(db, med.id)
         daily_demand = float(fc.predicted_daily_demand)
 
         # 1. STOCKOUT_PREDICTED Check

@@ -421,14 +421,21 @@ class MedicineOut(BaseModel):
     package_units: list[MedicinePackageUnitOut] = []
 
 
-class MedicineWithStock(MedicineOut):
+class StockLevels(BaseModel):
+    """total_stock is everything on the shelf; only sellable_stock may be sold."""
+
     total_stock: int
+    sellable_stock: int
+    expired_stock: int
 
 
-class MedicineScanResult(BaseModel):
-    """What POS scanner returns: medicine with stock, FEFO batches, and matched selling unit."""
+class MedicineWithStock(MedicineOut, StockLevels):
+    pass
+
+
+class MedicineScanResult(StockLevels):
+    """What POS scanner returns: medicine with stock, sellable FEFO batches, and matched selling unit."""
 
     medicine: MedicineOut
-    total_stock: int
     batches_fefo: list[MedicineBatchOut]
     matched_unit: MedicinePackageUnitOut | None = None
