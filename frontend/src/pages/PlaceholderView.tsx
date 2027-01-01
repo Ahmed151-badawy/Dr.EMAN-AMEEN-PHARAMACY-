@@ -1,7 +1,7 @@
-﻿import React from "react";
+import React from "react";
 import { useI18n } from "../i18n/i18nContext";
 import { Card } from "../components/ui/Card";
-import { NavItemKey } from "../components/layout/Sidebar";
+import { NavItemKey } from "../components/layout/navigation";
 
 export const PlaceholderView: React.FC<{ tabKey: NavItemKey }> = ({ tabKey }) => {
   const { t } = useI18n();

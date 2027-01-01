@@ -21,7 +21,7 @@ import { useI18n } from "../../i18n/i18nContext";
 import { medicinesApi } from "../../services/api/medicines";
 import { customersApi } from "../../services/api/customers";
 import { Medicine, Customer } from "../../types";
-import { NavItemKey } from "../layout/Sidebar";
+import { NavItemKey } from "../layout/navigation";
 import { Badge } from "../ui/Badge";
 
 interface GlobalSearchModalProps {

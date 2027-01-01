@@ -1,0 +1,86 @@
+/* Shared building blocks. Screens combine these; anything special lives in the screen's own css file. */
+
+.page { display: flex; flex-direction: column; gap: 1.25rem; }
+.page-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; }
+.page-title { display: flex; align-items: center; gap: 0.625rem; font-size: 1.6rem; font-weight: 800; color: var(--color-text); letter-spacing: -0.02em; }
+.page-title svg { color: var(--color-primary); flex-shrink: 0; }
+.page-subtitle { margin: 0.15rem 0 0; color: var(--color-text-muted); font-size: 0.875rem; }
+[dir="rtl"] .page-title { letter-spacing: 0; }
+
+.row { display: flex; align-items: center; gap: 0.75rem; }
+.row-wrap { flex-wrap: wrap; }
+.row-between { justify-content: space-between; }
+.row-end { justify-content: flex-end; }
+.stack { display: flex; flex-direction: column; gap: 1rem; }
+.stack-sm { display: flex; flex-direction: column; gap: 0.5rem; }
+.grow { flex: 1; min-width: 0; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.grid-2 { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.muted { color: var(--color-text-muted); }
+.small { font-size: 0.8rem; }
+.strong { font-weight: 700; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.text-danger { color: #B91C1C; }
+.text-success { color: #047857; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.card-flat { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 1.25rem; }
+.card-flush { padding: 0; overflow: hidden; }
+.stat-label { font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted); }
+.stat-value { font-size: 1.5rem; font-weight: 800; color: var(--color-text); font-variant-numeric: tabular-nums; }
+
+.notice { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: var(--radius-md); border: 1px solid var(--color-info-border); background: var(--color-info-light); color: #075985; font-size: 0.875rem; }
+.notice-warning { border-color: var(--color-warning-border); background: var(--color-warning-light); color: #92400E; }
+.notice-danger { border-color: var(--color-danger-border); background: var(--color-danger-light); color: #991B1B; }
+.notice-success { border-color: var(--color-success-border); background: var(--color-success-light); color: #065F46; }
+
+.field { display: flex; flex-direction: column; gap: 0.375rem; }
+.field > label, .field-label { font-size: 0.85rem; font-weight: 600; color: var(--color-text); }
+.field-hint { font-size: 0.78rem; color: var(--color-text-muted); }
+.field-error { font-size: 0.78rem; color: #B91C1C; }
+.control { width: 100%; min-height: 42px; padding: 0.5rem 0.75rem; border: 1.5px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text); font: inherit; }
+.control:focus-visible { outline: none; border-color: var(--color-border-focus); box-shadow: 0 0 0 3px rgba(20, 145, 155, 0.18); }
+.control[aria-invalid="true"] { border-color: var(--color-danger); }
+.check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--color-secondary); }
+
+.tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--color-border); overflow-x: auto; }
+.tab { padding: 0.625rem 1rem; font-weight: 600; color: var(--color-text-muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+.tab[aria-selected="true"] { color: var(--color-primary); border-bottom-color: var(--color-secondary); }
+
+.table-scroll { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.table th { text-align: start; padding: 0.75rem 1rem; font-size: 0.78rem; font-weight: 700; color: var(--color-text-muted); background: var(--color-surface-subtle); white-space: nowrap; }
+.table td { padding: 0.75rem 1rem; border-top: 1px solid var(--color-border-subtle); vertical-align: middle; }
+.table .num { text-align: end; }
+.table tbody tr:hover { background: var(--color-surface-hover); }
+.empty { padding: 2.5rem 1rem; text-align: center; color: var(--color-text-muted); }
+
+.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--radius-sm); color: var(--color-text-muted); }
+.icon-button:hover { background: var(--color-surface-subtle); color: var(--color-text); }
+
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(15, 40, 48, 0.5); }
+.modal { display: flex; flex-direction: column; width: 100%; max-width: 520px; max-height: calc(100vh - 2rem); background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-modal); }
+.modal-wide { max-width: 860px; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--color-border); }
+.modal-head h2 { font-size: 1.1rem; }
+.modal-body { padding: 1.25rem; overflow-y: auto; }
+.modal-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.75rem; padding: 1rem 1.25rem; border-top: 1px solid var(--color-border); }
+
+button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--color-secondary); outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .page-title { font-size: 1.3rem; }
+  .table th, .table td { padding: 0.625rem 0.75rem; }
+  .modal-backdrop { padding: 0; align-items: flex-end; }
+  .modal { max-width: none; max-height: 92vh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+.app-loading { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; }
+.app-loading-bar { width: 120px; height: 4px; border-radius: var(--radius-full); background: linear-gradient(90deg, var(--color-border) 40%, var(--color-secondary) 50%, var(--color-border) 60%) 0 0 / 250% 100%; animation: loadingSlide 1.2s infinite linear; }
+@keyframes loadingSlide { from { background-position: 100% 0; } to { background-position: -50% 0; } }

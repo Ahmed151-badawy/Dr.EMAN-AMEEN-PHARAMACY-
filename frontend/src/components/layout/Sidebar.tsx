@@ -1,6 +1,10 @@
 import React from "react";
 import {
   LayoutDashboard,
+  Wallet,
+  ClipboardCheck,
+  HeartHandshake,
+  History,
   ShoppingCart,
   Pill,
   Boxes,
@@ -20,23 +24,8 @@ import {
 } from "lucide-react";
 import { useI18n } from "../../i18n/i18nContext";
 import { useAuth } from "../../context/AuthContext";
+import { NAV_ROLES, NavItemKey } from "./navigation";
 import { PharmacyLogo } from "../ui/PharmacyLogo";
-
-export type NavItemKey =
-  | "dashboard"
-  | "pos"
-  | "medicines"
-  | "inventory"
-  | "customers"
-  | "suppliers"
-  | "purchases"
-  | "sales"
-  | "financial"
-  | "controlled_reports"
-  | "alerts"
-  | "forecasts"
-  | "users"
-  | "settings";
 
 interface SidebarProps {
   currentTab: NavItemKey;
@@ -56,33 +45,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { t, direction } = useI18n();
   const { user, logout } = useAuth();
 
-  const navItems: Array<{
-    key: NavItemKey;
-    icon: React.ReactNode;
-    roles?: string[];
-    badge?: number;
-  }> = [
+  const navItems: Array<{ key: NavItemKey; icon: React.ReactNode; badge?: number }> = [
     { key: "dashboard", icon: <LayoutDashboard size={20} /> },
-    { key: "pos", icon: <ShoppingCart size={20} />, roles: ["admin", "pharmacist", "cashier"] },
+    { key: "pos", icon: <ShoppingCart size={20} /> },
+    { key: "shifts", icon: <Wallet size={20} /> },
+    { key: "sales", icon: <ReceiptText size={20} /> },
     { key: "medicines", icon: <Pill size={20} /> },
     { key: "inventory", icon: <Boxes size={20} /> },
+    { key: "stock_counts", icon: <ClipboardCheck size={20} /> },
+    { key: "purchases", icon: <PackagePlus size={20} /> },
+    { key: "suppliers", icon: <Truck size={20} /> },
     { key: "customers", icon: <Users size={20} /> },
-    { key: "suppliers", icon: <Truck size={20} />, roles: ["admin", "pharmacist", "inventory_manager"] },
-    { key: "purchases", icon: <PackagePlus size={20} />, roles: ["admin", "pharmacist", "inventory_manager"] },
-    { key: "sales", icon: <ReceiptText size={20} /> },
-    { key: "financial", icon: <Landmark size={20} />, roles: ["admin", "pharmacist"] },
-    { key: "controlled_reports", icon: <ShieldAlert size={20} />, roles: ["admin", "pharmacist"] },
+    { key: "insurance", icon: <HeartHandshake size={20} /> },
+    { key: "financial", icon: <Landmark size={20} /> },
+    { key: "controlled_reports", icon: <ShieldAlert size={20} /> },
     { key: "alerts", icon: <Bell size={20} />, badge: unreadAlertCount },
-    { key: "forecasts", icon: <TrendingUp size={20} />, roles: ["admin", "pharmacist", "inventory_manager"] },
-    { key: "users", icon: <UserCog size={20} />, roles: ["admin"] },
+    { key: "forecasts", icon: <TrendingUp size={20} /> },
+    { key: "users", icon: <UserCog size={20} /> },
+    { key: "audit", icon: <History size={20} /> },
     { key: "settings", icon: <Settings size={20} /> },
   ];
 
-  // Filter items by user role
-  const visibleItems = navItems.filter((item) => {
-    if (!item.roles) return true;
-    return user?.role ? item.roles.includes(user.role) : false;
-  });
+  const visibleItems = navItems.filter((item) => user && (NAV_ROLES[item.key]?.includes(user.role) ?? true));
 
   return (
     <aside

@@ -21,7 +21,11 @@
     "settings": "Settings",
     "logout": "Sign Out",
     "expandSidebar": "Expand sidebar",
-    "collapseSidebar": "Collapse sidebar"
+    "collapseSidebar": "Collapse sidebar",
+    "shifts": "Cash Shifts",
+    "stock_counts": "Stock Count",
+    "insurance": "Insurance Claims",
+    "audit": "Activity Log"
   },
   "roles": {
     "admin": "Administrator",
@@ -865,7 +869,15 @@
     "success": "Success",
     "error": "Error",
     "warning": "Warning",
-    "info": "Information"
+    "info": "Information",
+    "close": "Close",
+    "confirm": "Confirm",
+    "back": "Back",
+    "add": "Add",
+    "notes": "Notes",
+    "reason": "Reason",
+    "total": "Total",
+    "amount": "Amount"
   },
   "controlled_reports": {
     "title": "Controlled Medicines Audit & Dispensing Register",

@@ -1,5 +1,6 @@
 import React, { useState, ReactNode } from "react";
-import { Sidebar, NavItemKey } from "./Sidebar";
+import { Sidebar } from "./Sidebar";
+import { NavItemKey } from "./navigation";
 import { Header } from "./Header";
 import { GlobalSearchModal } from "../common/GlobalSearchModal";
 

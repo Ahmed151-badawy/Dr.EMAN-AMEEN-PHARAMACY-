@@ -32,7 +32,7 @@ import { notificationsApi } from "../services/api/notifications";
 import { Card } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
 import { Skeleton } from "../components/ui/Skeleton";
-import { NavItemKey } from "../components/layout/Sidebar";
+import { NavItemKey } from "../components/layout/navigation";
 
 interface DashboardProps {
   onNavigate: (tab: NavItemKey) => void;

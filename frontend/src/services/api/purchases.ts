@@ -3,6 +3,7 @@ import { Purchase, PurchaseStatus } from "../../types";
 
 export interface PurchaseItemRequestPayload {
   medicine_id: string;
+  package_unit_id?: string | null;
   quantity: number;
   unit_price: number;
   batch_number?: string | null;
@@ -19,6 +20,8 @@ export interface ReceiveItemPayload {
   purchase_item_id: string;
   expiry_date: string;
   batch_number?: string | null;
+  /** Packages that arrived; left out means the whole line. The rest stays on order. */
+  quantity?: number;
 }
 
 export interface ReceivePurchasePayload {
@@ -56,4 +59,8 @@ export const purchasesApi = {
       body: JSON.stringify(data),
     });
   },
+
+  /** Cancel an order, or the part of it that never arrived. */
+  cancel: (id: string, reason: string): Promise<Purchase> =>
+    apiRequest<Purchase>(`/purchases/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason }) }),
 };

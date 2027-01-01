@@ -200,6 +200,9 @@ export interface SaleReturn {
   quantity: number;
   reason?: string | null;
   restocked: boolean;
+  refund_amount: string;
+  /** Part of the refund taken off the insurance claim, not paid to the customer */
+  insurer_part: string;
   created_at: string;
 }
 
@@ -211,6 +214,7 @@ export interface Supplier {
   address?: string | null;
   contact_person?: string | null;
   is_active: boolean;
+  opening_balance?: string;
   created_at: string;
   updated_at: string;
 }
@@ -238,6 +242,7 @@ export interface CustomerPaymentCreatePayload {
   amount: number;
   payment_method: CustomerPaymentMethod;
   notes?: string | null;
+  client_request_id?: string;
 }
 
 export interface CustomerPayment {
@@ -385,7 +390,7 @@ export interface ControlledReportFilters {
   limit?: number;
 }
 
-export type PurchaseStatus = "ordered" | "received" | "cancelled";
+export type PurchaseStatus = "ordered" | "partially_received" | "received" | "cancelled";
 
 export interface PurchaseItem {
   id: string;
