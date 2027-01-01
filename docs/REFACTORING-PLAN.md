@@ -1,5 +1,8 @@
 # Dr. Eman Ameen Pharmacy: review and refactoring plan
 
+> **Status, January 2027:** phases 0 to 5 are built on the branch `refactor/full-plan`; file names below are those of the old version.
+> Still open: installing it in the pharmacy (see [UPGRADE.md](UPGRADE.md)), a second backup disk, a decision on whether the repository should be public, a professional's check of the controlled-medicine rules, and drug interaction warnings, which need a licensed medical database.
+
 Reviewed 1 January 2027. Version: GitHub `main`, commit `9fe4b53` (24 December 2026).
 
 **Verdict: refactor step by step; do not rewrite.** The base is sound: FastAPI, PostgreSQL, migrations, a stock ledger, first-expiry-first-out selling and Arabic/English. The urgent problems are in backups, returns, stock updates and reports.
