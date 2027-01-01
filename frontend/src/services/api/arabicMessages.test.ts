@@ -7,3 +7,9 @@ test("known messages keep their figures", () => {
 });
 
 test("unknown messages are left alone", () => expect(toArabic("Something else")).toBe("Something else"));
+
+test("alerts are translated with their figures", () => {
+  expect(toArabic("Batch L-1 of Panadol (Extra) expires on 2027-02-01 (31 day(s) remaining). Quantity: 40.")).toBe("تشغيلة L-1 من Panadol (Extra) تنتهي في 2027-02-01 (باقي 31 يوم). الكمية: 40.");
+  expect(toArabic("Panadol has 0 unit(s) remaining (minimum: 10). Stock is ZERO — immediate action required.")).toBe("المتبقي من Panadol: 0 وحدة (الحد الأدنى 10).");
+  expect(toArabic("Predicted Stockout: Panadol")).toBe("متوقع نفاده: Panadol");
+});

@@ -1,4 +1,4 @@
-/** Arabic for the server messages staff meet most. Anything not listed is shown as the server sent it. */
+/** Arabic for the server messages and alerts staff meet most. Anything not listed is shown as the server sent it. */
 const MESSAGES: Array<[RegExp, string]> = [
   [/^Insufficient stock for '(.+)': requested (\d+) .+ only (\d+) base units available(?:\. (\d+) expired.*)?$/, "الكمية غير كافية من «$1»: المتاح $3 وحدة فقط."],
   [/^Insufficient stock: .+ only has (\d+) units$/, "التشغيلة بها $1 وحدة فقط."],
@@ -25,6 +25,18 @@ const MESSAGES: Array<[RegExp, string]> = [
   [/^This conflicts with existing data/, "البيانات تتعارض مع بيانات مسجلة. حدّث الصفحة وحاول مرة أخرى."],
   [/^(A|Another) (medicine|product).+barcode/, "هذا الباركود مسجل لصنف آخر."],
   [/^Requires one of roles/, "ليس لديك صلاحية لهذا الإجراء."],
+  // Alerts
+  [/^Low Stock: (.+)$/, "رصيد منخفض: $1"],
+  [/^(.+) has (\d+) unit\(s\) remaining \(minimum: (\d+)\)\./, "المتبقي من $1: $2 وحدة (الحد الأدنى $3)."],
+  [/^Expiring Soon: (.+) \(Batch (.+)\)$/, "قرب انتهاء الصلاحية: $1 (تشغيلة $2)"],
+  [/^Batch (.+?) of (.+) expires on (\S+) \((-?\d+) day\(s\) remaining\)\. Quantity: (\d+)\.$/, "تشغيلة $1 من $2 تنتهي في $3 (باقي $4 يوم). الكمية: $5."],
+  [/^Expired Stock: (.+) \(Batch (.+)\)$/, "منتهي الصلاحية: $1 (تشغيلة $2)"],
+  [/^Batch (.+?) of (.+) expired (\d+) day\(s\) ago \(expiry: (.+?)\)\. Quantity remaining: (\d+)\./, "تشغيلة $1 من $2 انتهت منذ $3 يوم ($4). الكمية المتبقية: $5. يرجى إعدامها."],
+  [/^Predicted Stockout: (.+)$/, "متوقع نفاده: $1"],
+  [/^(.+) is currently out of stock\.$/, "$1 نفد من المخزون."],
+  [/^(.+) is predicted to run out of stock in (\d+) day\(s\) \(on (.+?)\)\. Current stock: (\d+), estimated demand: (.+)\/day\.$/, "متوقع نفاد $1 خلال $2 يوم ($3). الرصيد: $4، والطلب اليومي: $5."],
+  [/^Reorder Recommendation: (.+)$/, "يُنصح بإعادة الطلب: $1"],
+  [/^Recommended to reorder (\d+) unit\(s\) of (.+)\. Current stock: (\d+), estimated daily demand: (.+)\/day\.$/, "يُنصح بطلب $1 وحدة من $2. الرصيد: $3، والطلب اليومي: $4."],
 ];
 
 export function toArabic(message: string): string {

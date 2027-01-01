@@ -1,0 +1,6 @@
+.users-denied { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; max-width: 600px; margin: 2rem auto; padding: 3rem 1.25rem; text-align: center; }
+.users-denied-icon { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin-bottom: 0.5rem; border-radius: var(--radius-full); background: var(--color-danger-light); color: var(--color-danger); }
+.users-owner { background: var(--color-surface-subtle); }
+.users-avatar { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--color-surface-subtle); color: var(--color-text-muted); }
+.users-owner .users-avatar { background: var(--color-primary-light); color: var(--color-primary); }
+.users-you { font-size: 0.75rem; font-weight: 600; color: var(--color-primary); }

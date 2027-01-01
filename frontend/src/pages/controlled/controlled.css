@@ -1,0 +1,16 @@
+.controlled-page .page-title svg { color: #DC2626; }
+
+.controlled-card { --tone: #2563EB; --tone-light: #EFF6FF; border-inline-start: 4px solid var(--tone); }
+.controlled-card .stat-value { margin: 0.25rem 0; font-size: 1.75rem; color: var(--tone); }
+.controlled-records .stat-value { color: var(--color-text); }
+.controlled-dispensed { --tone: #16A34A; --tone-light: #F0FDF4; }
+.controlled-returned { --tone: #DC2626; --tone-light: #FEF2F2; }
+.controlled-net { --tone: #9333EA; --tone-light: #FAF5FF; }
+.controlled-card-icon { display: flex; align-self: flex-start; padding: 0.5rem; border-radius: var(--radius-sm); background: var(--tone-light); color: var(--tone); }
+
+.controlled-filters { align-items: end; }
+.controlled-nowrap { white-space: nowrap; }
+.controlled-time { display: inline-flex; align-items: center; gap: 0.375rem; }
+.controlled-time svg { color: var(--color-text-muted); }
+.controlled-reference { font-family: monospace; font-weight: 700; }
+.controlled-reason { min-width: 140px; margin-top: 0.25rem; overflow-wrap: anywhere; }

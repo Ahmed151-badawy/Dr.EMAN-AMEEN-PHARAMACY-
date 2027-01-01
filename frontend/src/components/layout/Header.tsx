@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { toArabic } from "../../services/api/arabicMessages";
 import { Search, Bell, Globe, RefreshCw, CheckCheck, AlertCircle, AlertTriangle, Info } from "lucide-react";
 import { useI18n } from "../../i18n/i18nContext";
 import { useAuth } from "../../context/AuthContext";
@@ -318,10 +319,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAlerts, onOpenGlobalSearch
                         <div style={{ marginTop: "2px" }}>{iconMap[notif.severity]}</div>
                         <div style={{ flex: 1, lineHeight: 1.3 }}>
                           <div style={{ fontSize: "0.85rem", fontWeight: notif.is_read ? 500 : 700, color: "var(--color-text)" }}>
-                            {notif.title}
+                            {language === "ar" ? toArabic(notif.title) : notif.title}
                           </div>
                           <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)", marginTop: "2px" }}>
-                            {notif.message}
+                            {language === "ar" ? toArabic(notif.message) : notif.message}
                           </div>
                         </div>
                       </div>

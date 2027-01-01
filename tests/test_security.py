@@ -183,3 +183,12 @@ def test_backup_status(shop, tmp_path, monkeypatch):
         at = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
         status.write_text(json.dumps({"last_success_at": at, "message": "m"}), encoding="utf-8")
         assert shop.get("/system/backup-status")["ok"] is ok
+
+
+def test_written_off_controlled_stock_is_shown_as_taken_out(shop):
+    med = shop.medicine(("A", date.today(), 9), is_controlled=True, controlled_schedule="schedule_3")
+    batch = shop.get(f"/medicines/{med}/batches")[0]["id"]
+    shop.post("/inventory/write-off", {"batch_id": batch, "quantity": 2, "reason": "damage_write_off"})
+    [record] = shop.get("/reports/controlled-medicines")["records"]
+    assert (record["type"], record["base_quantity"]) == ("adjustment", -2)
+    assert shop.client.get("/reports/controlled-medicines/export-excel").status_code == 200

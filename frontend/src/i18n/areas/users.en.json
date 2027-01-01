@@ -1,0 +1,12 @@
+{
+  "you": "(You)",
+  "usernameExample": "e.g. ahmed_pharm",
+  "fullNameExample": "e.g. Dr. Ahmed Mahmoud",
+  "usernameRule": "From 3 to 50 characters.",
+  "passwordRule": "From 8 to 72 characters. You can give the employee a new one later.",
+  "passwordRuleShort": "From 8 to 72 characters.",
+  "usernameInvalid": "The username must be from 3 to 50 characters.",
+  "passwordInvalid": "The password must be from 8 to 72 characters.",
+  "passwordLogsOut": "If you set a new password, this person is logged out on every device and must log in again with it.",
+  "deleteTitle": "Delete this account permanently"
+}

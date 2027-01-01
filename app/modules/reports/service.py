@@ -291,10 +291,10 @@ def query_controlled_transactions(
                 "schedule_display_en": en_sched,
                 "schedule_display_ar": ar_sched,
                 "batch_number": batch.batch_number if batch else None,
-                "quantity": abs(mov.quantity_change),
+                "quantity": mov.quantity_change,
                 "package_unit": med.base_unit_name or "Unit",
                 "conversion_factor": 1.0,
-                "base_quantity": abs(mov.quantity_change),
+                "base_quantity": mov.quantity_change,  # negative when stock was taken out
                 "unit_price": float(med.selling_price),
                 "total_price": float(med.selling_price * abs(mov.quantity_change)),
                 "customer_id": None,

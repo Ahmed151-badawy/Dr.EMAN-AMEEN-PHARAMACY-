@@ -8,6 +8,7 @@ import { NAV_ROLES, NavItemKey } from "./components/layout/navigation";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { LoginPage } from "./pages/LoginPage";
 import { PharmacyLogo } from "./components/ui/PharmacyLogo";
+import { medicinesApi } from "./services/api/medicines";
 import { navigate, useRoute } from "./lib/router";
 
 // Each screen is downloaded when it is first opened
@@ -55,7 +56,10 @@ const MainLayout: React.FC = () => {
   if (!isAuthenticated || !user) return <LoginPage />;
 
   const open = (tab: NavItemKey, search?: string) => navigate(tab, null, { q: search });
-  const openMedicine = (_id: string, name?: string) => navigate("medicines", null, { q: name });
+  const openMedicine = async (medicineId: string) => {
+    const medicine = await medicinesApi.get(medicineId).catch(() => null);
+    navigate("medicines", null, { q: medicine?.name });
+  };
   const allowed = page in NAV_ROLES && (NAV_ROLES[page as NavItemKey]?.includes(user.role) ?? true);
   const tab = (allowed ? page : "dashboard") as NavItemKey;
   const q = query.get("q") ?? undefined;

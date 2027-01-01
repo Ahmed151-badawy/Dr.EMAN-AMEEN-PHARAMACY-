@@ -1,0 +1,10 @@
+{
+  "voidReason": "Reason: {reason}",
+  "voidNotCounted": "Not counted",
+  "purchaserId": "ID:",
+  "customerAccount": "Customer account",
+  "noPurchaser": "Not recorded",
+  "prescriptionNumber": "Rx:",
+  "doctor": "Dr. {name}",
+  "pageOf": "Page {page} of {pages} ({count} transactions)"
+}
