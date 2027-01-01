@@ -4,7 +4,7 @@ Do this after closing time. Keep the PC on and do not skip the first step.
 
 1. **Back up with the new script.** From the new version's folder, or after copying its `scripts\windows` folder over the old one, start the system and run `scripts\windows\backup_database.bat`. Copy the file from `backups` to a USB drive.
    The old `restore_database` script damages Arabic text. Never use it.
-2. **Replace the program files** with the new version. Keep `.env` and `backups`.
+2. **Replace the program files.** First delete the old folders `app`, `alembic`, `frontend`, `scripts`, `tests` and `docs`, then copy the new version in. Copying over them leaves old files behind and the new version will not build. Keep `.env` and `backups`. If the folder came from git, `git pull` does all of this.
 3. In `.env`, set `BACKUP_COPY_DIR` to a folder on a USB drive or another disk.
 4. Run `scripts\windows\start_pharmacy.bat`. It builds the new version, saves the data once more and updates the database.
 5. Run `scripts\windows\schedule_daily_backup.bat` **as administrator**. It points the nightly backup to this folder and removes the older task.
