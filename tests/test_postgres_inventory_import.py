@@ -15,16 +15,16 @@ from sqlalchemy.orm import sessionmaker
 from fastapi import HTTPException
 
 from app.core.database import Base
-from app.models.audit_log import AuditLog
-from app.models.inventory_import import InventoryImportSession
-from app.models.medicine import Medicine, MedicineBatch, MedicinePackageUnit
-from app.models.purchase import Purchase, PurchaseItem, PurchaseStatus
-from app.models.supplier import Supplier
-from app.models.user import User, UserRole
-from app.schemas.inventory_import import ImportCommitRequest
-from app.services import inventory_import as import_service
+from app.modules.audit.models import AuditLog
+from app.modules.stock.import_models import InventoryImportSession
+from app.modules.catalogue.models import Medicine, MedicineBatch, MedicinePackageUnit
+from app.modules.purchasing.models import Purchase, PurchaseItem, PurchaseStatus
+from app.modules.suppliers.models import Supplier
+from app.modules.users.models import User, UserRole
+from app.modules.stock.import_schemas import ImportCommitRequest
+from app.modules.stock import import_service as import_service
 
-POSTGRES_TEST_URL = "postgresql+psycopg2://postgres:postgres@localhost:5432/pharmacy_migration_audit_test_db"
+POSTGRES_TEST_URL = os.environ.get("TEST_DATABASE_URL", "")
 
 
 def create_sample_workbook(medicines_data=None, batches_data=None) -> bytes:
@@ -93,7 +93,7 @@ def run_postgres_tests():
     print("=====================================================================")
 
     # Verify PostgreSQL Version
-    raw_conn = psycopg2.connect("postgresql://postgres:postgres@localhost:5432/pharmacy_migration_audit_test_db")
+    raw_conn = psycopg2.connect(POSTGRES_TEST_URL.replace("+psycopg2", ""))
     raw_cur = raw_conn.cursor()
     raw_cur.execute("SELECT version();")
     pg_version = raw_cur.fetchone()[0]
@@ -120,7 +120,7 @@ def run_postgres_tests():
         db.commit()
 
     # Clean test tables for clean isolated test run
-    raw_conn = psycopg2.connect("postgresql://postgres:postgres@localhost:5432/pharmacy_migration_audit_test_db")
+    raw_conn = psycopg2.connect(POSTGRES_TEST_URL.replace("+psycopg2", ""))
     clean_cur = raw_conn.cursor()
     clean_cur.execute("""
         TRUNCATE TABLE purchase_items, purchases, medicine_package_units, 
@@ -330,7 +330,6 @@ def run_postgres_tests():
     return failed == 0
 
 
-if __name__ == "__main__":
-    success = run_postgres_tests()
-    if not success:
-        sys.exit(1)
+def test_excel_import_on_postgresql(shop):
+    """`shop` empties the test database first."""
+    assert run_postgres_tests()

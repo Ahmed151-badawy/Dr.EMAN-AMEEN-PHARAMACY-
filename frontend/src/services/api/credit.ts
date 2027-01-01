@@ -53,6 +53,12 @@ export const creditApi = {
     });
   },
 
+  payOut: (customerId: string, amount: string, client_request_id: string): Promise<CustomerCreditAccount> =>
+    apiRequest<CustomerCreditAccount>(`/customers/${customerId}/credit/payout`, {
+      method: "POST",
+      body: JSON.stringify({ amount, client_request_id }),
+    }),
+
   listReceivables: async (
     params: { limit?: number; offset?: number } = {}
   ): Promise<CustomerReceivable[]> => {

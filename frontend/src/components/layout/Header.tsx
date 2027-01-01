@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { toArabic } from "../../services/api/arabicMessages";
 import { Search, Bell, Globe, RefreshCw, CheckCheck, AlertCircle, AlertTriangle, Info } from "lucide-react";
 import { useI18n } from "../../i18n/i18nContext";
 import { useAuth } from "../../context/AuthContext";
@@ -93,22 +94,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAlerts, onOpenGlobalSearch
 
   return (
     <header
-      style={{
-        height: "var(--header-height)",
-        background: "var(--color-surface)",
-        borderBottom: "1px solid var(--color-border)",
-        padding: "0 1.5rem",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        position: "sticky",
-        top: 0,
-        zIndex: 30,
-        gap: "1.5rem",
-      }}
+      className="shell-header"
     >
       {/* Global Search Bar Trigger */}
-      <div style={{ flex: 1, maxWidth: "480px" }}>
+      <div className="shell-search">
         <button
           type="button"
           onClick={onOpenGlobalSearch}
@@ -142,6 +131,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAlerts, onOpenGlobalSearch
             {t("header.globalSearch")}
           </span>
           <kbd
+            className="wide-only"
             style={{
               fontSize: "0.7rem",
               background: "var(--color-surface)",
@@ -163,6 +153,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAlerts, onOpenGlobalSearch
         <button
           onClick={toggleLanguage}
           title={t("header.language")}
+          aria-label={language === "en" ? "العربية" : "English"}
           style={{
             display: "flex",
             alignItems: "center",
@@ -177,13 +168,14 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAlerts, onOpenGlobalSearch
           }}
         >
           <Globe size={16} color="var(--color-secondary)" />
-          <span>{language === "en" ? "العربية" : "English"}</span>
+          <span className="wide-only">{language === "en" ? "العربية" : "English"}</span>
         </button>
 
         {/* Notifications Bell with Dropdown */}
         <div style={{ position: "relative" }} ref={notifDropdownRef}>
           <button
             onClick={() => setShowNotifications((prev) => !prev)}
+            aria-label={t("nav.alerts")}
             style={{
               position: "relative",
               width: "40px",
@@ -327,10 +319,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAlerts, onOpenGlobalSearch
                         <div style={{ marginTop: "2px" }}>{iconMap[notif.severity]}</div>
                         <div style={{ flex: 1, lineHeight: 1.3 }}>
                           <div style={{ fontSize: "0.85rem", fontWeight: notif.is_read ? 500 : 700, color: "var(--color-text)" }}>
-                            {notif.title}
+                            {language === "ar" ? toArabic(notif.title) : notif.title}
                           </div>
                           <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)", marginTop: "2px" }}>
-                            {notif.message}
+                            {language === "ar" ? toArabic(notif.message) : notif.message}
                           </div>
                         </div>
                       </div>

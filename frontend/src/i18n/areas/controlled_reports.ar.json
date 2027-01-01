@@ -1,0 +1,10 @@
+{
+  "voidReason": "السبب: {reason}",
+  "voidNotCounted": "لا تُحتسب",
+  "purchaserId": "رقم الهوية:",
+  "customerAccount": "حساب عميل",
+  "noPurchaser": "غير مسجل",
+  "prescriptionNumber": "روشتة:",
+  "doctor": "د. {name}",
+  "pageOf": "صفحة {page} من {pages} ({count} حركة)"
+}

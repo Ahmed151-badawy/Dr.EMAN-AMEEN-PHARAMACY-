@@ -1,0 +1,60 @@
+.med-tab { display: inline-flex; align-items: center; gap: 0.5rem; }
+.med-count { padding: 0.1rem 0.45rem; border-radius: var(--radius-full); font-size: 0.72rem; font-weight: 700; background: var(--color-warning-light); color: #92400E; }
+.med-count-danger { background: var(--color-danger-light); color: #991B1B; }
+
+.med-toolbar { padding: 1rem; background: var(--color-surface-subtle); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
+.med-search { min-width: min(100%, 260px); }
+.med-filters { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+
+.med-empty { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
+.med-empty p { max-width: 440px; margin: 0; font-size: 0.85rem; }
+.med-dashed { padding: 1rem; border: 1px dashed var(--color-border); border-radius: var(--radius-md); }
+.med-pager { font-size: 0.85rem; }
+.med-more { display: flex; justify-content: center; }
+
+.med-name-cell { min-width: 200px; }
+.med-name { padding: 0; text-align: start; font: inherit; font-weight: 700; color: var(--color-primary); }
+.med-name:hover { text-decoration: underline; }
+.med-name-row { gap: 0.25rem 0.5rem; }
+.med-strength { color: var(--color-primary); }
+.med-mark { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.1rem 0.4rem; border-radius: var(--radius-sm); font-size: 0.7rem; font-weight: 700; background: var(--color-success-light); color: #047857; }
+.med-mark-danger { background: var(--color-danger-light); color: #B91C1C; }
+.med-badges { align-items: flex-start; }
+.table .med-actions { text-align: end; white-space: nowrap; }
+.med-actions button + button { margin-inline-start: 0.5rem; }
+.med-nowrap { white-space: nowrap; }
+.med-note { max-width: 280px; overflow-wrap: anywhere; }
+.med-change { display: inline-flex; align-items: center; gap: 0.25rem; }
+
+.med-section-title { display: flex; align-items: center; gap: 0.4rem; font-size: 0.95rem; color: var(--color-text); }
+.med-section-title svg { flex-shrink: 0; color: var(--color-primary); }
+.med-badge-row { gap: 0.5rem; }
+.med-specs { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); padding: 1.25rem; font-size: 0.85rem; background: var(--color-surface-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); }
+.med-ingredient { gap: 0.4rem; padding: 0.5rem 0.75rem; font-size: 0.85rem; background: var(--color-surface-subtle); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.med-foot-start { margin-inline-end: auto; }
+
+.med-box { padding: 0.875rem 1rem; background: var(--color-surface-subtle); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.med-box legend { float: inline-start; width: 100%; }
+.med-box-danger { background: var(--color-danger-light); border-color: var(--color-danger-border); }
+.med-box-danger .med-section-title, .med-box-danger .med-section-title svg { color: #B91C1C; }
+.med-divided { padding-top: 0.75rem; border-top: 1px dashed var(--color-border); font-size: 0.85rem; }
+.med-check-end { align-self: end; min-height: 42px; }
+.med-ingredient-row { display: grid; gap: 0.5rem; align-items: center; grid-template-columns: 2fr 1fr 1fr 1.5fr auto; padding: 0.5rem; background: var(--color-surface-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); }
+
+.med-preview { padding: 1rem 1.25rem; background: var(--color-surface-subtle); border: 1px dashed var(--color-primary); border-radius: var(--radius-lg); }
+.med-step { display: flex; flex-direction: column; padding: 0.5rem 0.85rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.med-step-main { border-color: var(--color-primary); }
+.med-step-main .strong { color: var(--color-primary); }
+.med-unit-base { border: 2px solid var(--color-primary); }
+.med-unit-type { width: auto; max-width: 100%; font-weight: 700; }
+.med-unit-prices { display: grid; gap: 0.75rem; grid-template-columns: 1.2fr 1.2fr 1.6fr; }
+.med-custom { color: #92400E; font-weight: 700; }
+.med-link { padding: 0; font-size: inherit; color: var(--color-primary); text-decoration: underline; }
+.med-no-shrink { flex-shrink: 0; }
+
+@media (max-width: 760px) {
+  .med-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .med-unit-prices { grid-template-columns: minmax(0, 1fr); }
+  .med-ingredient-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .med-ingredient-row > :first-child { grid-column: 1 / -1; }
+}

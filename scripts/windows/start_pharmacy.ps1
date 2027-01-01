@@ -9,9 +9,14 @@ Write-Host " Starting Dr. Eman Ameen Pharmacy Management System" -ForegroundColo
 Write-Host "======================================================================" -ForegroundColor Cyan
 
 # 1. Verify Docker daemon is running
-try {
-    docker info 2>&1 | Out-Null
-} catch {
+function Test-Docker {
+    # Warnings on stderr must not count as "not running", so only the exit code decides
+    $ErrorActionPreference = "Continue"
+    docker info 2>$null | Out-Null
+    return $LASTEXITCODE -eq 0
+}
+
+if (-not (Test-Docker)) {
     Write-Host "[INFO] Docker Desktop is not active. Attempting to start Docker..." -ForegroundColor Yellow
     $dockerExe = "C:\Program Files\Docker\Docker\Docker Desktop.exe"
     if (Test-Path $dockerExe) {
@@ -26,11 +31,7 @@ try {
     $ready = $false
     for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep -Seconds 2
-        try {
-            docker info 2>&1 | Out-Null
-            $ready = $true
-            break
-        } catch { }
+        if (Test-Docker) { $ready = $true; break }
     }
     if (-not $ready) {
         Write-Host "[ERROR] Timed out waiting for Docker Desktop to initialize." -ForegroundColor Red
@@ -47,7 +48,19 @@ if (-not (Test-Path ".env")) {
 
 # 3. Start containers
 Write-Host "Starting application services with Docker Compose..." -ForegroundColor Green
+New-Item -ItemType Directory -Path "backups" -Force | Out-Null
 docker compose up -d --build
+if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] The system could not start." -ForegroundColor Red; exit 1 }
+
+# A new version may need a newer database structure
+$revision = docker compose exec -T api alembic current
+if (-not ($revision -match "\(head\)")) {
+    Write-Host "Saving the data before updating the database structure..." -ForegroundColor Yellow
+    & "$ScriptDir\backup_database.ps1"
+    if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] Backup failed, so the database was not updated." -ForegroundColor Red; exit 1 }
+}
+docker compose exec -T api alembic upgrade head
+if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] The database structure update failed." -ForegroundColor Red; exit 1 }
 
 # 4. Wait for health check
 $apiPort = 8000

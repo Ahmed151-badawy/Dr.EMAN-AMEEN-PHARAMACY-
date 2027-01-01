@@ -1,0 +1,9 @@
+{
+  "creditInFavour": "رصيد لصالح العميل",
+  "phonePlaceholder": "مثال: 01012345678",
+  "paymentNotesPlaceholder": "مثال: تحويل رقم 12345",
+  "creditLimitInvalid": "يجب أن يكون الحد الائتماني صفراً أو أكثر",
+  "payout": "صرف نقداً للعميل",
+  "payoutText": "للعميل عند الصيدلية {amount} ج.م. سلّمه المبلغ نقداً ثم أكّد.",
+  "payoutDone": "تم صرف {amount} ج.م للعميل."
+}

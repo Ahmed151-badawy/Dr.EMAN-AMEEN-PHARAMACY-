@@ -1,0 +1,6 @@
+{
+  "backupNone": "No backup has been made yet. Run backup_database.bat now.",
+  "backupOld": "The last good backup was {time}. Your data is not protected: run backup_database.bat and check that Docker is on at 11 pm.",
+  "noSecondCopy": "Backups are kept on this computer only. Set BACKUP_COPY_DIR so a second copy goes to a USB drive or another disk.",
+  "menu": "Menu"
+}

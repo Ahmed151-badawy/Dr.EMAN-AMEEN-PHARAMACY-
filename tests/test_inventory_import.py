@@ -49,13 +49,13 @@ from sqlalchemy.orm import sessionmaker
 from fastapi import HTTPException
 
 from app.core.database import Base
-from app.models.audit_log import AuditLog
-from app.models.inventory_import import InventoryImportSession
-from app.models.medicine import Medicine, MedicineBatch, MedicinePackageUnit
-from app.models.supplier import Supplier
-from app.models.user import User, UserRole
-from app.schemas.inventory_import import ImportCommitRequest
-from app.services import inventory_import as import_service
+from app.modules.audit.models import AuditLog
+from app.modules.stock.import_models import InventoryImportSession
+from app.modules.catalogue.models import Medicine, MedicineBatch, MedicinePackageUnit
+from app.modules.suppliers.models import Supplier
+from app.modules.users.models import User, UserRole
+from app.modules.stock.import_schemas import ImportCommitRequest
+from app.modules.stock import import_service as import_service
 
 
 @pytest.fixture
@@ -365,7 +365,7 @@ def test_controlled_commit_and_zero_stock_safety(test_db):
     assert supp.name == "مخزن المنزلة للأدوية والمستلزمات الطبية"
 
     # Check Historical Purchase and PurchaseItem preserved!
-    from app.models.purchase import Purchase, PurchaseItem
+    from app.modules.purchasing.models import Purchase, PurchaseItem
     purchase = db.scalar(select(Purchase).where(Purchase.supplier_id == supp.id))
     assert purchase is not None
     assert "INV-18692" in purchase.notes

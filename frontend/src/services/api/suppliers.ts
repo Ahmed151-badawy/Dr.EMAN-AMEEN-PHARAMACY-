@@ -24,9 +24,35 @@ export interface SupplierUpdatePayload {
   address?: string | null;
   contact_person?: string | null;
   is_active?: boolean;
+  /** Administrators only */
+  opening_balance?: string;
+}
+
+export interface SupplierBalance {
+  supplier_id: string;
+  supplier_name: string;
+  opening_balance: string;
+  received: string;
+  paid: string;
+  /** What the pharmacy owes; below zero the supplier owes the pharmacy */
+  balance: string;
+  last_payment_date: string | null;
+}
+
+export interface SupplierOpenOrder {
+  purchase_id: string;
+  created_at: string;
+  notes: string | null;
+  received: string;
+  paid: string;
+  remaining: string;
 }
 
 export const suppliersApi = {
+  balances: () => apiRequest<SupplierBalance[]>("/suppliers/balances"),
+  statement: (id: string) =>
+    apiRequest<{ balance: SupplierBalance; orders: SupplierOpenOrder[] }>(`/suppliers/${id}/statement`),
+
   list: async (filters: SupplierFilters = {}): Promise<Supplier[]> => {
     return apiRequest<Supplier[]>("/suppliers", {
       params: filters as Record<string, any>,

@@ -1,0 +1,13 @@
+.forecast-tab { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; }
+.forecast-name { padding: 0; font-size: inherit; font-weight: 700; color: var(--color-primary); text-align: start; }
+.forecast-name:hover { text-decoration: underline; }
+
+.forecast-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.75rem; padding: 1rem; font-size: 0.85rem; background: var(--color-surface-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); }
+.forecast-facts dt { color: var(--color-text-muted); }
+.forecast-facts dd { margin: 0.2rem 0 0; font-size: 1rem; font-weight: 800; }
+.forecast-key { color: var(--color-primary); }
+.forecast-note { padding: 0.75rem; font-size: 0.85rem; color: var(--color-text-muted); background: var(--color-surface-subtle); border-radius: var(--radius-sm); }
+.forecast-heading { gap: 0.4rem; font-size: 0.95rem; }
+.forecast-heading svg { color: var(--color-primary); }
+.forecast-history { max-height: 220px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.forecast-history thead th { position: sticky; top: 0; }

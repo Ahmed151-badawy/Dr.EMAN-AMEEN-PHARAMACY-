@@ -1,5 +1,7 @@
 import React, { useState, ReactNode } from "react";
-import { Sidebar, NavItemKey } from "./Sidebar";
+import { Sidebar } from "./Sidebar";
+import { NavItemKey } from "./navigation";
+import { BackupNotice } from "./BackupNotice";
 import { Header } from "./Header";
 import { GlobalSearchModal } from "../common/GlobalSearchModal";
 
@@ -18,7 +20,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onSearch,
   onNavigateTab,
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => window.innerWidth < 1100);
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
 
   const handleGlobalNavigate = (tab: NavItemKey, searchParam?: string) => {
@@ -48,13 +50,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       {/* Main Content Area */}
       <div
-        style={{
-          flex: 1,
-          display: "flex",
-          flexDirection: "column",
-          minWidth: 0,
-          overflowX: "hidden",
-        }}
+        className="shell-content"
       >
         <Header
           onSearch={onSearch}
@@ -62,15 +58,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           onOpenGlobalSearch={() => setIsGlobalSearchOpen(true)}
         />
 
-        <main
-          style={{
-            flex: 1,
-            padding: "1.75rem",
-            maxWidth: "1600px",
-            width: "100%",
-            margin: "0 auto",
-          }}
-        >
+        <main className="shell-main">
+          <BackupNotice />
           {children}
         </main>
       </div>

@@ -1,0 +1,34 @@
+.search-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 0.75rem 0.75rem; background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(6px); }
+.modal.search-dialog { max-width: 680px; max-height: 84vh; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-lg); animation: fadeIn 0.15s ease-out; }
+.modal.search-dialog:focus-visible { outline: none; }
+
+.search-bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.875rem 1.25rem; border-bottom: 1px solid var(--color-border); }
+.search-bar > svg { flex-shrink: 0; }
+.search-bar input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--color-text); font: inherit; font-size: 1.1rem; font-weight: 500; }
+.search-bar .icon-button { flex-shrink: 0; }
+.search-key { padding: 0.2rem 0.5rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-subtle); color: var(--color-text-muted); font-size: 0.75rem; font-weight: 600; }
+
+.search-results { display: flex; flex-direction: column; gap: 0.5rem; max-height: 440px; padding: 0.75rem; overflow-y: auto; }
+.search-group { padding: 0.35rem 0.5rem; color: var(--color-text-muted); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; }
+.search-wait { padding: 1.5rem; text-align: center; color: var(--color-text-muted); font-size: 0.9rem; }
+.search-none { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 2.5rem 1.5rem; text-align: center; color: var(--color-text-muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.search-none strong { font-size: 1rem; font-weight: 600; }
+
+.search-option { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.8rem; border-radius: var(--radius-md); cursor: pointer; transition: background 0.1s ease; }
+.search-option[aria-selected="true"] { background: var(--color-primary-light); color: var(--color-primary); }
+.search-option > svg { flex-shrink: 0; }
+.search-icon { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: var(--radius-md); background: var(--color-surface-subtle); }
+.search-icon-medicine { background: var(--color-primary-light); color: var(--color-primary); }
+.search-icon-general { background: #fef3c7; color: #d97706; }
+.search-names { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.search-name { font-size: 0.9rem; font-weight: 700; overflow-wrap: anywhere; }
+.search-detail { color: var(--color-text-muted); font-size: 0.75rem; }
+.search-codes { display: flex; flex-wrap: wrap; gap: 0 0.75rem; margin-top: 0.15rem; }
+.search-price { flex-shrink: 0; text-align: end; color: var(--color-primary); }
+.search-stock { font-size: 0.75rem; }
+.search-in-stock { color: var(--color-success); }
+.search-out-of-stock { color: var(--color-danger); }
+
+.search-foot { display: flex; align-items: center; gap: 1rem; padding: 0.6rem 1.25rem; border-top: 1px solid var(--color-border); background: var(--color-surface-subtle); color: var(--color-text-muted); font-size: 0.75rem; }
+.search-foot span { display: flex; align-items: center; gap: 0.35rem; }
+.search-foot-end { margin-inline-start: auto; }

@@ -3,6 +3,8 @@
  * Handles base URL, auth token header injection, JSON parsing, and error extraction.
  */
 
+import { toArabic } from "./arabicMessages";
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 const TOKEN_STORAGE_KEY = "pharmacy_auth_token";
 
@@ -18,9 +20,16 @@ export function removeStoredToken(): void {
   localStorage.removeItem(TOKEN_STORAGE_KEY);
 }
 
+const arabic = () => document.documentElement.lang === "ar";
+
 export class ApiError extends Error {
   status: number;
   data: any;
+
+  /** Machine-readable reason, e.g. "discount_needs_approval" */
+  get code(): string | undefined {
+    return this.data?.detail?.code;
+  }
 
   constructor(status: number, message: string, data?: any) {
     super(message);
@@ -67,10 +76,12 @@ export async function apiRequest<T = any>(
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(url, {
-    ...fetchOptions,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, { ...fetchOptions, headers });
+  } catch {
+    throw new ApiError(0, arabic() ? "تعذر الاتصال بخادم الصيدلية." : "Unable to connect to pharmacy server.");
+  }
 
   if (response.status === 401) {
     removeStoredToken();
@@ -94,14 +105,19 @@ export async function apiRequest<T = any>(
   }
 
   if (!response.ok) {
-    let errorMessage = "An error occurred";
+    let errorMessage = arabic() ? "حدث خطأ. حاول مرة أخرى." : "Something went wrong. Please try again.";
     if (data && typeof data === "object" && "detail" in data) {
+      const detail = data.detail;
+      if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+        const text = arabic() ? detail.message_ar : detail.message_en;
+        if (text) errorMessage = [text, ...(detail.errors ?? [])].join("\n");
+      }
       if (typeof data.detail === "string") {
-        errorMessage = data.detail;
+        errorMessage = arabic() ? toArabic(data.detail) : data.detail;
       } else if (Array.isArray(data.detail) && data.detail[0]?.msg) {
         errorMessage = `${data.detail[0].loc.join(".")}: ${data.detail[0].msg}`;
       }
-    } else if (typeof data === "string" && data.length > 0) {
+    } else if (typeof data === "string" && data.length > 0 && response.status < 500) {
       errorMessage = data;
     }
     throw new ApiError(response.status, errorMessage, data);

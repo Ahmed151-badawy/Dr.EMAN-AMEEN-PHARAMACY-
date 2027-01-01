@@ -20,11 +20,11 @@ sys.path.insert(0, "/code")
 from sqlalchemy import select, func
 from app.core.database import SessionLocal
 from app.core.security import create_access_token
-from app.models.user import User
-from app.models.medicine import Medicine, MedicineBatch
-from app.models.purchase import Purchase, PurchaseItem
-from app.models.supplier import Supplier
-from app.models.inventory_import import InventoryImportSession
+from app.modules.users.models import User
+from app.modules.catalogue.models import Medicine, MedicineBatch
+from app.modules.purchasing.models import Purchase, PurchaseItem
+from app.modules.suppliers.models import Supplier
+from app.modules.stock.import_models import InventoryImportSession
 
 API_BASE = "http://localhost:8000"
 EXCEL_PATH = "/code/Pharmacy_Inventory_Master.xlsx"
@@ -42,7 +42,7 @@ if not admin:
     print("[ERROR] Admin user not found in database!")
     sys.exit(1)
 
-token = create_access_token(subject=str(admin.id), role=admin.role.value)
+token = create_access_token(subject=str(admin.id), version=admin.token_version)
 headers = {"Authorization": f"Bearer {token}"}
 print(f"✓ Authenticated as '{admin.username}' (User ID: {admin.id})")
 

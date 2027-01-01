@@ -1,0 +1,23 @@
+{
+  "orderNumber": "رقم الأمر",
+  "partiallyReceived": "مستلم جزئياً",
+  "buyingUnit": "وحدة الشراء",
+  "packagePrice": "سعر الوحدة المختارة (ج.م)",
+  "baseCount": "= {count} {unit}",
+  "baseCountPlain": "= {count} بالوحدة الصغرى",
+  "removeLine": "حذف السطر",
+  "lineReceived": "تم الاستلام",
+  "lineWaiting": "في الانتظار",
+  "arrivedQuantity": "الكمية المستلمة",
+  "quantityRange": "اكتب رقماً صحيحاً من 1 إلى {max}.",
+  "partialHint": "لو الشحنة ناقصة قلّل الكمية أو ألغِ تحديد الصنف.",
+  "notArrived": "لم يصل، وسيظل على أمر الشراء.",
+  "restStays": "الكمية الناقصة ستظل على الأمر ويمكن استلامها لاحقاً.",
+  "cancelOrder": "إلغاء أمر الشراء",
+  "cancelRest": "إلغاء الكمية الناقصة",
+  "cancelOrderText": "سيتم إلغاء أمر الشراء بالكامل، ولا يمكن التراجع.",
+  "cancelRestText": "سيتم إلغاء ما لم يصل فقط. ما تم استلامه يظل في المخزون وعلى حساب المورد.",
+  "reasonHint": "3 أحرف على الأقل.",
+  "orderCancelled": "تم إلغاء أمر الشراء.",
+  "restCancelled": "تم إلغاء الكمية الناقصة."
+}

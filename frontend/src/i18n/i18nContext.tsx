@@ -1,4 +1,4 @@
-﻿import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import en from "./locales/en.json";
 import ar from "./locales/ar.json";
 
@@ -13,7 +13,17 @@ interface I18nContextType {
   t: (key: string, params?: Record<string, string | number>) => string;
 }
 
-const translations: Record<Language, any> = { en, ar };
+// Texts of newer screens live beside each other as areas/<area>.en.json and areas/<area>.ar.json
+const areas = import.meta.glob<Record<string, unknown>>("./areas/*.json", { eager: true, import: "default" });
+const withAreas = (base: Record<string, unknown>, language: Language) => {
+  const all: Record<string, unknown> = { ...base };
+  for (const [path, texts] of Object.entries(areas)) {
+    const [, area, lang] = path.match(/([\w-]+)\.(en|ar)\.json$/) ?? [];
+    if (lang === language) all[area] = { ...((all[area] as object) ?? {}), ...texts };
+  }
+  return all;
+};
+const translations: Record<Language, any> = { en: withAreas(en, "en"), ar: withAreas(ar, "ar") };
 
 const I18nContext = createContext<I18nContextType | undefined>(undefined);
 

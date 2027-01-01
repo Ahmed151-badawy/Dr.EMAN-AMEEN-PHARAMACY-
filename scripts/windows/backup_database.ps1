@@ -1,96 +1,79 @@
-# Dr. Eman Ameen Pharmacy Management System - Automated Database Backup Script
+# Dr. Eman Ameen Pharmacy - database backup.
+# The dump is written inside the database container and copied out as a file. It never passes
+# through a PowerShell pipe, which would re-encode it and can damage Arabic text.
 param(
     [string]$BackupDir = "",
-    [int]$RetentionDays = 30
+    [int]$RetentionDays = 30,
+    [int]$KeepAtLeast = 14,
+    # Used by the restore, which may be about to read one of the old files
+    [switch]$KeepOld
 )
 
 $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = (Resolve-Path "$ScriptDir\..\..").Path
 Set-Location $ProjectRoot
+. "$ScriptDir\common.ps1"
+Import-PharmacyEnv $ProjectRoot
 
-# Load .env file into Process environment if present
-if (Test-Path ".env") {
-    Get-Content ".env" | ForEach-Object {
-        $line = $_.Trim()
-        if ($line -and -not $line.StartsWith("#") -and $line.Contains("=")) {
-            $parts = $line.Split("=", 2)
-            $k = $parts[0].Trim()
-            $v = $parts[1].Trim()
-            if (-not [string]::IsNullOrWhiteSpace($k)) {
-                [Environment]::SetEnvironmentVariable($k, $v, "Process")
-            }
-        }
+if ([string]::IsNullOrWhiteSpace($BackupDir)) { $BackupDir = Join-Path $ProjectRoot "backups" }
+if (-not (Test-Path $BackupDir)) { New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null }
+
+$name = "pharmacy_db_backup_$(Get-Date -Format 'yyyy-MM-dd_HH-mm-ss').sql"
+$finalFile = Join-Path $BackupDir $name
+$tempFile = "$finalFile.tmp"
+$inside = "/tmp/pharmacy_backup.sql"
+
+function Stop-Backup {
+    param([string]$Message)
+    Write-Host "[ERROR] $Message" -ForegroundColor Red
+    if (Test-Path $tempFile) { Remove-Item $tempFile -Force }
+    Write-BackupStatus -BackupDir $BackupDir -Ok $false -Message $Message
+    exit 1
+}
+
+Write-Host "Backing up to $finalFile" -ForegroundColor Cyan
+
+$db = docker compose ps -q db
+if ($LASTEXITCODE -ne 0 -or -not $db) { Stop-Backup "The database is not running. Start the pharmacy system, then run the backup again." }
+
+docker compose exec -T db sh -c "pg_dump -U `$POSTGRES_USER -d `$POSTGRES_DB --clean --if-exists --no-owner --encoding=UTF8 -f $inside"
+if ($LASTEXITCODE -ne 0) { Stop-Backup "pg_dump failed (exit code $LASTEXITCODE)." }
+
+docker compose cp "db:$inside" $tempFile
+$copied = $LASTEXITCODE
+docker compose exec -T db rm -f $inside
+if ($copied -ne 0 -or -not (Test-Path $tempFile)) { Stop-Backup "The backup could not be copied out of the database container." }
+
+if (-not (Test-DumpComplete $tempFile)) { Stop-Backup "The backup file is incomplete." }
+
+Move-Item $tempFile $finalFile -Force
+$bytes = (Get-Item $finalFile).Length
+
+# Second copy on another disk, USB drive or synchronised folder
+$second = $false
+$message = "Backup completed."
+if ($env:BACKUP_COPY_DIR) {
+    try {
+        if (-not (Test-Path $env:BACKUP_COPY_DIR)) { New-Item -ItemType Directory -Path $env:BACKUP_COPY_DIR -Force | Out-Null }
+        $target = Join-Path $env:BACKUP_COPY_DIR $name
+        Copy-Item $finalFile $target -Force
+        $second = (Get-FileHash $finalFile).Hash -eq (Get-FileHash $target).Hash
+    } catch { $second = $false }
+    if (-not $second) { $message = "Backup completed, but the second copy failed. Check BACKUP_COPY_DIR." }
+} else {
+    $message = "Backup completed. No second copy: BACKUP_COPY_DIR is not set."
+}
+
+# Remove old backups, but always keep the newest ones whatever their age
+foreach ($dir in @($BackupDir, $env:BACKUP_COPY_DIR)) {
+    if (-not $KeepOld -and $dir -and (Test-Path $dir)) {
+        Get-ChildItem $dir -Filter "pharmacy_db_backup_*.sql" | Sort-Object LastWriteTime -Descending |
+            Select-Object -Skip $KeepAtLeast | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$RetentionDays) } |
+            Remove-Item -Force
     }
 }
 
-
-if ([string]::IsNullOrWhiteSpace($BackupDir)) {
-    $BackupDir = Join-Path $ProjectRoot "backups"
-}
-
-if (-not (Test-Path $BackupDir)) {
-    New-Item -ItemType Directory -Path $BackupDir -Force | Out-Null
-}
-
-$timestamp = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
-$tempFile = Join-Path $BackupDir "pharmacy_db_backup_$timestamp.tmp"
-$finalFile = Join-Path $BackupDir "pharmacy_db_backup_$timestamp.sql"
-
-Write-Host "======================================================================" -ForegroundColor Cyan
-Write-Host " Dr. Eman Ameen Pharmacy - Database Backup" -ForegroundColor Cyan
-Write-Host " Timestamp: $timestamp" -ForegroundColor Cyan
-Write-Host " Target:    $finalFile" -ForegroundColor Cyan
-Write-Host "======================================================================" -ForegroundColor Cyan
-
-# 1. Identify running database container via compose
-$dbContainer = docker compose ps -q db
-if (-not $dbContainer) {
-    Write-Host "[ERROR] Database container is not running or unreachable." -ForegroundColor Red
-    exit 1
-}
-
-Write-Host "[1/3] Generating consistent pg_dump..." -ForegroundColor Yellow
-docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' | Out-File -FilePath $tempFile -Encoding utf8
-
-if (-not (Test-Path $tempFile)) {
-    Write-Host "[ERROR] Temporary backup file was not created." -ForegroundColor Red
-    exit 1
-}
-
-$fileSize = (Get-Item $tempFile).Length
-if ($fileSize -lt 1024) {
-    Write-Host "[ERROR] Backup dump is unusually small ($fileSize bytes). Possible database error." -ForegroundColor Red
-    Remove-Item $tempFile -Force -ErrorAction SilentlyContinue
-    exit 1
-}
-
-Write-Host "[2/3] Verifying backup integrity..." -ForegroundColor Yellow
-$headContent = Get-Content -Path $tempFile -TotalCount 15
-$isValidSql = $false
-foreach ($line in $headContent) {
-    if ($line -match "PostgreSQL database dump" -or $line -match "SET ") {
-        $isValidSql = $true
-        break
-    }
-}
-
-if (-not $isValidSql) {
-    Write-Host "[ERROR] Backup file does not contain valid PostgreSQL dump header." -ForegroundColor Red
-    Remove-Item $tempFile -Force -ErrorAction SilentlyContinue
-    exit 1
-}
-
-Move-Item -Path $tempFile -Destination $finalFile -Force
-Write-Host "[SUCCESS] Verified backup saved to: $finalFile ($fileSize bytes)" -ForegroundColor Green
-
-# 3. Apply retention policy
-Write-Host "[3/3] Enforcing $RetentionDays-day backup retention policy..." -ForegroundColor Yellow
-$cutoffDate = (Get-Date).AddDays(-$RetentionDays)
-$oldFiles = Get-ChildItem -Path $BackupDir -Filter "pharmacy_db_backup_*.sql" | Where-Object { $_.LastWriteTime -lt $cutoffDate }
-foreach ($old in $oldFiles) {
-    Write-Host "  Removing expired backup: $($old.Name)" -ForegroundColor DarkGray
-    Remove-Item $old.FullName -Force -ErrorAction SilentlyContinue
-}
-
-Write-Host "Backup operation completed successfully." -ForegroundColor Green
+Write-BackupStatus -BackupDir $BackupDir -Ok $true -File $name -Bytes $bytes -Message $message -SecondCopy $second
+Write-Host "[OK] $message ($bytes bytes)" -ForegroundColor Green
+exit 0

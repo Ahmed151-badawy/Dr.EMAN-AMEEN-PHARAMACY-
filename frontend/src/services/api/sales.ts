@@ -19,6 +19,13 @@ export interface SaleCreate {
   doctor_name?: string | null;
   doctor_license?: string | null;
   prescription_date?: string | null;
+  /** From newRequestId(); keep the same value when retrying the same sale */
+  client_request_id?: string;
+  /** A manager's own login, when the discount is above the seller's limit */
+  approval?: { username: string; password: string };
+  prescription_confirmed?: boolean;
+  /** Required when payment_method is "insurance": the company pays covered_amount, the customer the rest in cash */
+  insurance?: { company_id: string; member_number: string; approval_number?: string | null; covered_amount: string };
 }
 
 export interface SaleItemOut {
@@ -34,6 +41,7 @@ export interface SaleItemOut {
   quantity: number;
   unit_price: number;
   total_price: number;
+  returned_quantity: number;
 }
 
 export interface SaleOut {
@@ -41,12 +49,15 @@ export interface SaleOut {
   customer_id?: string | null;
   customer_name?: string | null;
   user_id?: string | null;
+  user_full_name?: string | null;
   total_amount: number;
   discount: number;
   payment_method: PaymentMethod;
   status: SaleStatus;
   created_at: string;
   items: SaleItemOut[];
+  void_reason?: string | null;
+  insurance_covered?: string | null;
 }
 
 export interface SaleFilters {
@@ -62,6 +73,7 @@ export interface SaleReturnPayload {
   quantity: number;
   reason?: string | null;
   restock?: boolean;
+  client_request_id?: string;
 }
 
 export const salesApi = {
@@ -78,8 +90,17 @@ export const salesApi = {
     });
   },
 
+  /** Number of sales and their value less refunds, cancelled sales left out */
+  summary: (from_date: string, to_date: string) =>
+    apiRequest<{ transactions: number; net: string }>("/sales/summary", { params: { from_date, to_date } }),
+
   get: async (id: string): Promise<SaleOut> => {
     return apiRequest<SaleOut>(`/sales/${id}`);
+  },
+
+  /** Cancel a sale made by mistake today (administrator or pharmacist). */
+  cancel: async (id: string, reason: string): Promise<SaleOut> => {
+    return apiRequest<SaleOut>(`/sales/${id}/void`, { method: "POST", body: JSON.stringify({ reason }) });
   },
 
   createReturn: async (data: SaleReturnPayload): Promise<SaleReturn> => {

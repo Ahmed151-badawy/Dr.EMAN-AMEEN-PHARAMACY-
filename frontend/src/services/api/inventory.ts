@@ -11,6 +11,7 @@ export interface WriteOffPayload {
   batch_id: string;
   quantity: number;
   reason: WriteOffReason;
+  client_request_id?: string;
   notes?: string | null;
 }
 

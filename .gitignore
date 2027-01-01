@@ -50,3 +50,9 @@ tmp/
 .coverage
 htmlcov/
 
+.claude/
+
+# Browser tests
+frontend/e2e-shots/
+frontend/test-results/
+frontend/playwright-report/

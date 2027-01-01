@@ -1,0 +1,88 @@
+{
+  "title": "Search",
+  "placeholder": "Search medicines, products, barcodes, customers, or pages...",
+  "clear": "Clear search",
+  "searching": "Searching...",
+  "none": "No results found for \"{query}\"",
+  "noneHint": "Try typing a trade name, active ingredient, barcode, SKU, or customer name",
+  "pagesGroup": "Quick Navigation",
+  "medicinesGroup": "Medicines & Products",
+  "customersGroup": "Customers",
+  "general": "General",
+  "stock": "Stock: {count}",
+  "outOfStock": "Out of stock",
+  "noPhone": "No phone",
+  "navigate": "Navigate",
+  "select": "Select",
+  "escape": "ESC to close",
+  "pages": {
+    "pos": {
+      "title": "Point of Sale (POS)",
+      "description": "Process new retail sales and prescription dispensing"
+    },
+    "medicines": {
+      "title": "Medicines & Stock Catalog",
+      "description": "Browse, filter, and manage pharmaceutical catalog & products"
+    },
+    "dashboard": {
+      "title": "Dashboard",
+      "description": "Overview of sales, active alerts, and pharmacy metrics"
+    },
+    "customers": {
+      "title": "Customers & Credit",
+      "description": "Manage patient files, loyalty, and ledger receivables"
+    },
+    "purchases": {
+      "title": "Purchases & Inward Orders",
+      "description": "Record incoming supplier batches and purchase invoices"
+    },
+    "suppliers": {
+      "title": "Suppliers",
+      "description": "Manage pharmaceutical distributors and vendor directory"
+    },
+    "sales": {
+      "title": "Sales History & Invoices",
+      "description": "Review completed sales, receipts, and customer returns"
+    },
+    "financial": {
+      "title": "Financial & Profitability",
+      "description": "Monitor cash flow, expenses, COGS, and daily profit"
+    },
+    "alerts": {
+      "title": "Alerts & Expiry Notifications",
+      "description": "Low stock warnings and expiring batch alerts"
+    },
+    "forecasts": {
+      "title": "Demand Forecasting",
+      "description": "AI inventory reorder recommendations"
+    },
+    "settings": {
+      "title": "System Settings",
+      "description": "Configure store preferences, taxes, and backups"
+    },
+    "shifts": {
+      "title": "Cash Shifts",
+      "description": "Open, count and close the drawer"
+    },
+    "stock_counts": {
+      "title": "Stock Count",
+      "description": "Count the shelves and enter opening stock"
+    },
+    "insurance": {
+      "title": "Insurance Claims",
+      "description": "What insurance companies owe"
+    },
+    "controlled_reports": {
+      "title": "Controlled Drugs Audit",
+      "description": "Register of controlled medicines"
+    },
+    "users": {
+      "title": "Staff Management",
+      "description": "Accounts and roles"
+    },
+    "audit": {
+      "title": "Activity Log",
+      "description": "Who changed what"
+    }
+  }
+}

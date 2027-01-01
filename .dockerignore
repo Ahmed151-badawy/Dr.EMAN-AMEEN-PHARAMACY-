@@ -7,3 +7,9 @@ venv/
 .pytest_cache/
 frontend/node_modules/
 frontend/dist/
+
+.claude/
+backups/
+docs/
+tests/
+*.xlsx

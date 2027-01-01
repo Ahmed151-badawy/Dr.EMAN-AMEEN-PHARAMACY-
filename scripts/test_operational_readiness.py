@@ -16,8 +16,8 @@ sys.path.insert(0, "/code")
 
 from app.core.database import SessionLocal
 from app.core.security import create_access_token
-from app.models.user import User
-from app.models.medicine import Medicine
+from app.modules.users.models import User
+from app.modules.catalogue.models import Medicine
 
 API_BASE = "http://localhost:8000"
 
@@ -31,7 +31,7 @@ if not admin:
     print("[ERROR] Admin user not found")
     sys.exit(1)
 
-token = create_access_token(subject=str(admin.id), role=admin.role.value)
+token = create_access_token(subject=str(admin.id), version=admin.token_version)
 headers = {"Authorization": f"Bearer {token}"}
 print(f"✓ Authenticated as '{admin.username}'")
 

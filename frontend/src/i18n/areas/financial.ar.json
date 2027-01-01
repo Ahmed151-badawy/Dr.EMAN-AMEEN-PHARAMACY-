@@ -1,0 +1,23 @@
+{
+  "fromDate": "من تاريخ",
+  "toDate": "إلى تاريخ",
+  "sectionProfit": "المبيعات والأرباح",
+  "sectionCash": "حركة النقدية خلال الفترة",
+  "sectionBalances": "الأرصدة",
+  "balancesNote": "(حتى الآن، بغض النظر عن الفترة)",
+  "insuranceReceivables": "مستحقات لدى شركات التأمين",
+  "insuranceReceivablesHint": "مطالبات لم تُسدد بعد",
+  "cash": {
+    "directSales": "مبيعات مدفوعة في الصيدلية",
+    "customers": "تحصيلات من عملاء الآجل",
+    "insurers": "مقبوضات من شركات التأمين",
+    "refunds": "مبالغ مردودة للعملاء",
+    "suppliers": "سداد للموردين",
+    "payouts": "أرصدة صُرفت للعملاء"
+  },
+  "selectCategory": "اختر البند",
+  "expensesTotal": "إجمالي مصروفات الفترة",
+  "paymentsTotal": "إجمالي المسدد للموردين خلال الفترة",
+  "showing": "عرض من {from} إلى {to}",
+  "shortfall": "رفضت شركات التأمين أو خصمت {amount} ج.م، وقد خُصمت من صافي الربح."
+}

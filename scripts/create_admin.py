@@ -19,7 +19,7 @@ from sqlalchemy import select
 
 from app.core.database import SessionLocal
 from app.core.security import hash_password
-from app.models.user import User, UserRole
+from app.modules.users.models import User, UserRole
 
 
 def main():
@@ -29,6 +29,9 @@ def main():
     parser.add_argument("--password", required=True)
     parser.add_argument("--primary", action="store_true", default=None, help="Designate as primary pharmacy owner")
     args = parser.parse_args()
+
+    if len(args.password) < 8:
+        parser.error("the password needs at least 8 characters")
 
     db = SessionLocal()
     try:

@@ -1,3 +1,4 @@
+import { today } from "../../lib/format";
 import { apiRequest, getStoredToken } from "./client";
 import { ControlledReportResponse, ControlledReportFilters } from "../../types";
 
@@ -74,7 +75,7 @@ export const reportsApi = {
     const downloadUrl = window.URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = downloadUrl;
-    link.download = `controlled_medicines_audit_${new Date().toISOString().split("T")[0]}.xlsx`;
+    link.download = `controlled_medicines_audit_${today()}.xlsx`;
     document.body.appendChild(link);
     link.click();
     link.remove();
