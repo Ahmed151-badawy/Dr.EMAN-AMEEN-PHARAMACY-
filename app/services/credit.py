@@ -5,6 +5,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select, func, case, or_
 from sqlalchemy.orm import Session
 
+from app.core.money import ZERO, money
 from app.models.credit import (
     CreditStatus,
     CreditTransactionType,
@@ -22,48 +23,30 @@ from app.schemas.credit import (
 )
 
 
-def calculate_customer_balance(db: Session, customer_id: uuid.UUID) -> Decimal:
-    """
-    Authoritatively derives the customer's current outstanding balance (debt)
-    by summing all append-only transactions in the credit ledger.
-    CREDIT_SALE: + amount (increases debt)
-    ADJUSTMENT: + amount (increases debt)
-    PAYMENT: - amount (reduces debt)
-    RETURN: - amount (reduces debt)
-    """
-    stmt = select(
-        func.coalesce(
-            func.sum(
-                case(
-                    (
-                        CustomerCreditTransaction.transaction_type
-                        == CreditTransactionType.CREDIT_SALE,
-                        CustomerCreditTransaction.amount,
-                    ),
-                    (
-                        CustomerCreditTransaction.transaction_type
-                        == CreditTransactionType.ADJUSTMENT,
-                        CustomerCreditTransaction.amount,
-                    ),
-                    (
-                        CustomerCreditTransaction.transaction_type
-                        == CreditTransactionType.PAYMENT,
-                        -CustomerCreditTransaction.amount,
-                    ),
-                    (
-                        CustomerCreditTransaction.transaction_type
-                        == CreditTransactionType.RETURN,
-                        -CustomerCreditTransaction.amount,
-                    ),
-                    else_=Decimal("0.00"),
-                )
+# Sales and adjustments add to the debt; payments and returns reduce it
+_DEBT = func.coalesce(
+    func.sum(
+        case(
+            (
+                CustomerCreditTransaction.transaction_type.in_(
+                    [CreditTransactionType.CREDIT_SALE, CreditTransactionType.ADJUSTMENT]
+                ),
+                CustomerCreditTransaction.amount,
             ),
-            Decimal("0.00"),
+            else_=-CustomerCreditTransaction.amount,
         )
-    ).where(CustomerCreditTransaction.customer_id == customer_id)
+    ),
+    0,
+)
 
-    raw_balance = db.scalar(stmt)
-    return Decimal(str(raw_balance or "0.00"))
+
+def calculate_customer_balance(db: Session, customer_id: uuid.UUID) -> Decimal:
+    """What the customer owes, added up from the ledger. Below zero the pharmacy owes the customer."""
+    return money(db.scalar(select(_DEBT).where(CustomerCreditTransaction.customer_id == customer_id)))
+
+
+def calculate_total_receivables(db: Session) -> Decimal:
+    return money(db.scalar(select(_DEBT)))
 
 
 def get_customer_credit_summary(
@@ -259,33 +242,29 @@ def list_receivables(
     """
     List all customers with active credit accounts or non-zero outstanding balances.
     """
-    customers = db.scalars(
-        select(Customer)
-        .where(
-            or_(
-                Customer.credit_status != CreditStatus.DISABLED,
-                Customer.credit_limit > 0,
-            )
-        )
+    debt = (
+        select(CustomerCreditTransaction.customer_id, _DEBT.label("balance"))
+        .group_by(CustomerCreditTransaction.customer_id)
+        .subquery()
+    )
+    balance = func.coalesce(debt.c.balance, 0)
+    rows = db.execute(
+        select(Customer, balance)
+        .outerjoin(debt, debt.c.customer_id == Customer.id)
+        .where(or_(Customer.credit_status != CreditStatus.DISABLED, Customer.credit_limit > 0, balance != 0))
         .order_by(Customer.name)
         .offset(offset)
         .limit(limit)
-    ).all()
-
-    receivables: list[CustomerReceivableOut] = []
-    for cust in customers:
-        bal = calculate_customer_balance(db, cust.id)
-        avail = max(Decimal("0.00"), cust.credit_limit - bal)
-        receivables.append(
-            CustomerReceivableOut(
-                customer_id=cust.id,
-                customer_name=cust.name,
-                customer_phone=cust.phone,
-                credit_status=cust.credit_status,
-                credit_limit=cust.credit_limit,
-                outstanding_balance=bal,
-                available_credit=avail,
-            )
+    )
+    return [
+        CustomerReceivableOut(
+            customer_id=c.id,
+            customer_name=c.name,
+            customer_phone=c.phone,
+            credit_status=c.credit_status,
+            credit_limit=c.credit_limit,
+            outstanding_balance=money(owed),
+            available_credit=max(ZERO, c.credit_limit - money(owed)),
         )
-
-    return receivables
+        for c, owed in rows
+    ]

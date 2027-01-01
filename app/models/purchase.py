@@ -32,7 +32,7 @@ class Purchase(Base, TimestampMixin):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     supplier_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("suppliers.id", ondelete="SET NULL")
+        UUID(as_uuid=True), ForeignKey("suppliers.id", ondelete="SET NULL"), index=True
     )
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
@@ -63,7 +63,7 @@ class PurchaseItem(Base, TimestampMixin):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     purchase_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("purchases.id", ondelete="CASCADE"), nullable=False
+        UUID(as_uuid=True), ForeignKey("purchases.id", ondelete="CASCADE"), nullable=False, index=True
     )
     medicine_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("medicines.id", ondelete="RESTRICT"), nullable=False

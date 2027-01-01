@@ -7,11 +7,7 @@ from sqlalchemy import select, func, case, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.money import ZERO, dec, money
-from app.models.credit import (
-    CreditTransactionType,
-    CustomerCreditTransaction,
-    CustomerPayment,
-)
+from app.models.credit import CustomerPayment
 from app.models.customer import Customer
 from app.models.financial import (
     Expense,
@@ -25,6 +21,7 @@ from app.models.sale import PaymentMethod, Sale, SaleItem, SaleReturn, SaleStatu
 from app.models.supplier import Supplier
 from app.models.user import User
 from app.services import audit
+from app.services.credit import calculate_total_receivables
 from app.schemas.financial import (
     DailyFinancialOut,
     ExpenseCategoryBreakdownOut,
@@ -39,42 +36,6 @@ from app.schemas.financial import (
 
 
 EXPENSE_FIELDS = ("amount", "expense_date", "payment_method", "description", "notes", "category_id")
-
-
-def calculate_credit_receivables(db: Session) -> Decimal:
-    """Authoritatively computes total uncollected customer credit debt."""
-    stmt = select(
-        func.coalesce(
-            func.sum(
-                case(
-                    (
-                        CustomerCreditTransaction.transaction_type
-                        == CreditTransactionType.CREDIT_SALE,
-                        CustomerCreditTransaction.amount,
-                    ),
-                    (
-                        CustomerCreditTransaction.transaction_type
-                        == CreditTransactionType.ADJUSTMENT,
-                        CustomerCreditTransaction.amount,
-                    ),
-                    (
-                        CustomerCreditTransaction.transaction_type
-                        == CreditTransactionType.PAYMENT,
-                        -CustomerCreditTransaction.amount,
-                    ),
-                    (
-                        CustomerCreditTransaction.transaction_type
-                        == CreditTransactionType.RETURN,
-                        -CustomerCreditTransaction.amount,
-                    ),
-                    else_=Decimal("0.00"),
-                )
-            ),
-            Decimal("0.00"),
-        )
-    )
-    res = db.scalar(stmt)
-    return Decimal(str(res or 0)).quantize(Decimal("0.01"))
 
 
 def calculate_inventory_value(db: Session) -> Decimal:
@@ -204,7 +165,7 @@ def get_financial_summary(db: Session, start_date: date, end_date: date) -> Fina
         customer_payments_collected=money(total["customer_payments"]),
         direct_return_refunds=money(total["direct_returns"]),
         supplier_payments=money(total["supplier_payments"]),
-        credit_receivables=calculate_credit_receivables(db),
+        credit_receivables=calculate_total_receivables(db),
         inventory_value=calculate_inventory_value(db),
         **r,
     )

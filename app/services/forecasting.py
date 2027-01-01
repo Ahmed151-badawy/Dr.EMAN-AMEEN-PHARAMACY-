@@ -3,19 +3,6 @@ Phase 7 — Demand Forecasting & Stockout Prediction Service
 ==========================================================
 Statistical demand forecasting using historical sales/returns ledger data.
 Operates deterministically without ML libraries.
-
-Public API
-----------
-calculate_moving_average(series) -> float
-calculate_weighted_moving_average(series) -> float
-calculate_exponential_smoothing(series, alpha) -> float
-calculate_stockout_date(current_stock, daily_demand, as_of) -> tuple[date | None, int | None]
-calculate_reorder_recommendation(current_stock, daily_demand, minimum_stock, lead_time_days, horizon_days) -> int
-
-get_daily_demand_series(db, medicine_id, lookback_days, as_of) -> tuple[list[tuple[date, int]], int, str]
-compute_medicine_forecast(db, medicine, method, lookback_days, lead_time_days, horizon_days, as_of) -> DemandForecast
-generate_demand_forecasts(db, method, medicine_id, lookback_days, lead_time_days, horizon_days) -> list[DemandForecast]
-sync_forecast_notifications(db, forecasts) -> dict[str, int]
 """
 from __future__ import annotations
 
@@ -36,7 +23,8 @@ from app.models.notification import (
     NotificationSeverity,
     NotificationType,
 )
-from app.services.inventory import get_sellable_stock
+from app.services.inventory import get_stock_levels
+from app.services.notifications import active_notifications
 
 
 # ---------------------------------------------------------------------------
@@ -221,82 +209,58 @@ def calculate_reorder_recommendation(
 # Database retrieval & Continuous Calendar Series
 # ---------------------------------------------------------------------------
 
+class DemandHistory:
+    """Daily sales less returns and today's stock for many medicines, read in three queries."""
+
+    def __init__(self, db: Session, medicine_ids: list[uuid.UUID], start: date):
+        sold = InventoryMovement.reason.in_([MovementReason.SALE, MovementReason.SALE_RETURN])
+        wanted = InventoryMovement.medicine_id.in_(medicine_ids)
+        day = func.date(InventoryMovement.created_at)
+        self.net: dict[uuid.UUID, dict[date, int]] = {}
+        for medicine_id, when, change in db.execute(
+            select(InventoryMovement.medicine_id, day, func.sum(InventoryMovement.quantity_change))
+            .where(wanted, sold, InventoryMovement.created_at >= datetime.combine(start, time.min))
+            .group_by(InventoryMovement.medicine_id, day)
+        ):
+            self.net.setdefault(medicine_id, {})[when] = max(0, -int(change))
+        self.first_sale: dict[uuid.UUID, date] = dict(
+            db.execute(
+                select(InventoryMovement.medicine_id, func.min(day)).where(wanted, sold).group_by(InventoryMovement.medicine_id)
+            ).all()
+        )
+        self.stock = get_stock_levels(db, medicine_ids)
+
+    def sellable(self, medicine_id: uuid.UUID) -> int:
+        return self.stock.get(medicine_id, (0, 0))[1]
+
+    def series(self, medicine_id: uuid.UUID, start: date, end: date) -> list[tuple[date, int]]:
+        """One value for every calendar day, zero when nothing was sold."""
+        net = self.net.get(medicine_id, {})
+        days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        return [(d, net.get(d, 0)) for d in days]
+
+
 def get_daily_demand_series(
     db: Session,
-    medicine_id: uuid.UUID,
+    medicine: Medicine,
     lookback_days: int = 30,
     as_of: date | None = None,
+    history: DemandHistory | None = None,
 ) -> tuple[list[tuple[date, int]], int, str]:
-    """Aggregate a continuous daily demand series from InventoryMovement.
-
-    Gross sales and returns are handled separately:
-      - SALE movements (quantity_change < 0): units sold = -quantity_change
-      - SALE_RETURN movements (quantity_change > 0): units returned = +quantity_change
-      - Net Daily Demand = max(0, gross_sales - returns)
-
-    Fills in zero for days without activity to form a continuous calendar series.
-    Returns:
-      (series, observed_days, notes)
     """
-    if as_of is None:
-        as_of = date.today()
-
-    lookback = max(1, lookback_days)
-    start_date = as_of - timedelta(days=lookback - 1)
-    end_date = as_of
-
-    # Fetch all SALE and SALE_RETURN movements in the lookback window
-    stmt = (
-        select(InventoryMovement)
-        .where(
-            InventoryMovement.medicine_id == medicine_id,
-            InventoryMovement.reason.in_([MovementReason.SALE, MovementReason.SALE_RETURN]),
-            InventoryMovement.created_at >= datetime.combine(start_date, time.min),
-            InventoryMovement.created_at <= datetime.combine(end_date, time.max),
-        )
-        .order_by(InventoryMovement.created_at.asc())
-    )
-    movements = db.scalars(stmt).all()
-
-    # Aggregate by date
-    daily_sales: dict[date, int] = {}
-    daily_returns: dict[date, int] = {}
-
-    for m in movements:
-        m_date = m.created_at.date()
-        if m.reason == MovementReason.SALE:
-            daily_sales[m_date] = daily_sales.get(m_date, 0) + (-m.quantity_change)
-        elif m.reason == MovementReason.SALE_RETURN:
-            daily_returns[m_date] = daily_returns.get(m_date, 0) + m.quantity_change
-
-    # Generate continuous calendar series
-    series: list[tuple[date, int]] = []
-    curr = start_date
-    while curr <= end_date:
-        sold = daily_sales.get(curr, 0)
-        ret = daily_returns.get(curr, 0)
-        net = max(0, sold - ret)
-        series.append((curr, net))
-        curr += timedelta(days=1)
-
-    # Determine earliest history / observation span
-    earliest_mv_date = db.scalar(
-        select(func.min(InventoryMovement.created_at)).where(
-            InventoryMovement.medicine_id == medicine_id,
-            InventoryMovement.reason.in_([MovementReason.SALE, MovementReason.SALE_RETURN]),
-        )
-    )
-
-    med = db.get(Medicine, medicine_id)
-    created_date = med.created_at.date() if med else start_date
-
-    first_activity_date = earliest_mv_date.date() if earliest_mv_date else created_date
-    observed_days = max(1, (as_of - first_activity_date).days + 1)
-    observed_days = min(observed_days, len(series))
+    Units sold less units returned for each of the last `lookback_days` days.
+    Returns (series, observed_days, notes).
+    """
+    as_of = as_of or date.today()
+    start_date = as_of - timedelta(days=max(1, lookback_days) - 1)
+    history = history or DemandHistory(db, [medicine.id], start_date)
+    series = history.series(medicine.id, start_date, as_of)
+    first_activity_date = history.first_sale.get(medicine.id) or medicine.created_at.date()
+    observed_days = min(max(1, (as_of - first_activity_date).days + 1), len(series))
 
     total_sales_count = sum(val for _, val in series)
 
-    if not movements or total_sales_count == 0:
+    if total_sales_count == 0:
         if observed_days < 3:
             notes = f"Insufficient historical data ({observed_days} day(s) observed, 0 sales)"
         else:
@@ -321,6 +285,7 @@ def compute_medicine_forecast(
     lead_time_days: int | None = None,
     horizon_days: int | None = None,
     as_of: date | None = None,
+    history: DemandHistory | None = None,
 ) -> DemandForecast:
     """Compute demand forecast, stockout prediction, and reorder recommendation
     for a single medicine. Does NOT commit to database.
@@ -334,9 +299,11 @@ def compute_medicine_forecast(
     if horizon_days is None:
         horizon_days = settings.FORECAST_HORIZON_DAYS
 
+    history = history or DemandHistory(db, [medicine.id], as_of - timedelta(days=max(1, lookback_days) - 1))
+
     # 1. Continuous demand series
     series_points, observed_days, data_notes = get_daily_demand_series(
-        db, medicine.id, lookback_days=lookback_days, as_of=as_of
+        db, medicine, lookback_days=lookback_days, as_of=as_of, history=history
     )
     values = [val for _, val in series_points]
 
@@ -351,7 +318,7 @@ def compute_medicine_forecast(
         daily_demand = calculate_moving_average(values)
 
     # 3. Stockout prediction
-    current_stock = get_sellable_stock(db, medicine.id)
+    current_stock = history.sellable(medicine.id)
     predicted_stockout_date, days_until = calculate_stockout_date(
         current_stock, daily_demand, as_of
     )
@@ -391,10 +358,9 @@ def generate_demand_forecasts(
     lookback_days: int | None = None,
     lead_time_days: int | None = None,
     horizon_days: int | None = None,
-) -> list[DemandForecast]:
-    """Generate and record forecast snapshots in demand_forecasts table.
-    Also synchronizes Phase 6 stockout and reorder notifications.
-    """
+) -> tuple[list[DemandForecast], dict[str, int]]:
+    """Record a forecast for every active medicine and bring its alerts up to date.
+    Returns the forecasts and how many alerts were created and resolved."""
     stmt = select(Medicine).where(Medicine.is_active.is_(True))
     if medicine_id is not None:
         stmt = stmt.where(Medicine.id == medicine_id)
@@ -402,6 +368,8 @@ def generate_demand_forecasts(
     medicines = db.scalars(stmt).all()
     forecasts: list[DemandForecast] = []
 
+    lookback = lookback_days or settings.FORECAST_LOOKBACK_DAYS
+    history = DemandHistory(db, [m.id for m in medicines], date.today() - timedelta(days=max(1, lookback) - 1))
     for med in medicines:
         fc = compute_medicine_forecast(
             db,
@@ -410,19 +378,16 @@ def generate_demand_forecasts(
             lookback_days=lookback_days,
             lead_time_days=lead_time_days,
             horizon_days=horizon_days,
+            history=history,
         )
         db.add(fc)
         forecasts.append(fc)
 
     db.flush()
 
-    # Sync Phase 6 notifications for generated forecasts
-    sync_forecast_notifications(db, forecasts)
-
+    alerts = sync_forecast_notifications(db, forecasts)
     db.commit()
-    for fc in forecasts:
-        db.refresh(fc)
-    return forecasts
+    return forecasts, alerts
 
 
 # ---------------------------------------------------------------------------
@@ -443,12 +408,17 @@ def sync_forecast_notifications(
     active_stockout_med_ids: set[uuid.UUID] = set()
     active_reorder_med_ids: set[uuid.UUID] = set()
 
+    ids = [fc.medicine_id for fc in forecasts]
+    medicines = {m.id: m for m in db.scalars(select(Medicine).where(Medicine.id.in_(ids)))}
+    stock = get_stock_levels(db, ids)
+    active = {t: active_notifications(db, t) for t in (NotificationType.STOCKOUT_PREDICTED, NotificationType.REORDER_SUGGESTED)}
+
     for fc in forecasts:
-        med = db.get(Medicine, fc.medicine_id)
+        med = medicines.get(fc.medicine_id)
         if not med or not med.is_active:
             continue
 
-        current_stock = get_sellable_stock(db, med.id)
+        current_stock = stock.get(med.id, (0, 0))[1]
         daily_demand = float(fc.predicted_daily_demand)
 
         # 1. STOCKOUT_PREDICTED Check
@@ -471,9 +441,7 @@ def sync_forecast_notifications(
                         f"estimated demand: {daily_demand:.1f}/day."
                     )
 
-                existing = _get_active_notification(
-                    db, NotificationType.STOCKOUT_PREDICTED, med.id
-                )
+                existing = active[NotificationType.STOCKOUT_PREDICTED].get((med.id, None))
                 if existing is None:
                     _create_notif(
                         db,
@@ -506,9 +474,7 @@ def sync_forecast_notifications(
                 f"Current stock: {current_stock}, estimated daily demand: {daily_demand:.1f}/day."
             )
 
-            existing = _get_active_notification(
-                db, NotificationType.REORDER_SUGGESTED, med.id
-            )
+            existing = active[NotificationType.REORDER_SUGGESTED].get((med.id, None))
             if existing is None:
                 _create_notif(
                     db,
@@ -554,19 +520,6 @@ def sync_forecast_notifications(
             resolved += 1
 
     return {"created": created, "resolved": resolved}
-
-
-def _get_active_notification(
-    db: Session, ntype: NotificationType, medicine_id: uuid.UUID
-) -> Notification | None:
-    return db.scalar(
-        select(Notification).where(
-            Notification.type == ntype,
-            Notification.related_medicine_id == medicine_id,
-            Notification.related_batch_id.is_(None),
-            Notification.is_resolved.is_(False),
-        )
-    )
 
 
 def _create_notif(
@@ -640,17 +593,14 @@ def evaluate_forecast_models(
 
     total_meds_evaluated = 0
 
+    history = DemandHistory(db, [m.id for m in medicines], train_start)
     for med in medicines:
         # 1. Training series (strictly historical, prior to test_start)
-        train_series, _, _ = get_daily_demand_series(
-            db, med.id, lookback_days=lookback_days, as_of=train_end
-        )
+        train_series = history.series(med.id, train_start, train_end)
         train_values = [float(v) for _, v in train_series]
 
         # 2. Test series (ground truth during evaluation period)
-        test_series, _, _ = get_daily_demand_series(
-            db, med.id, lookback_days=test_days, as_of=test_end
-        )
+        test_series = history.series(med.id, test_start, test_end)
         test_values = [float(v) for _, v in test_series]
 
         # Model predictions based strictly on training history

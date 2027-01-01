@@ -3,7 +3,7 @@ import enum
 from typing import TYPE_CHECKING
 import uuid
 
-from sqlalchemy import String, Numeric, Integer, ForeignKey, CheckConstraint, Boolean, Date
+from sqlalchemy import Index, String, Numeric, Integer, ForeignKey, CheckConstraint, Boolean, Date
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -73,6 +73,7 @@ class Sale(Base, TimestampMixin):
     )
 
     __table_args__ = (
+        Index("ix_sales_created_at", "created_at"),
         CheckConstraint("total_amount >= 0", name="ck_sale_total_nonneg"),
         CheckConstraint("discount >= 0", name="ck_sale_discount_nonneg"),
     )
@@ -88,13 +89,13 @@ class SaleItem(Base, TimestampMixin):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     sale_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("sales.id", ondelete="CASCADE"), nullable=False
+        UUID(as_uuid=True), ForeignKey("sales.id", ondelete="CASCADE"), nullable=False, index=True
     )
     medicine_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("medicines.id", ondelete="RESTRICT"), nullable=False
+        UUID(as_uuid=True), ForeignKey("medicines.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     batch_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("medicine_batches.id", ondelete="RESTRICT"), nullable=False
+        UUID(as_uuid=True), ForeignKey("medicine_batches.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     package_unit_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -136,7 +137,7 @@ class SaleReturn(Base, TimestampMixin):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     sale_item_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("sale_items.id", ondelete="CASCADE"), nullable=False
+        UUID(as_uuid=True), ForeignKey("sale_items.id", ondelete="CASCADE"), nullable=False, index=True
     )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     base_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -152,5 +153,6 @@ class SaleReturn(Base, TimestampMixin):
     sale_item: Mapped["SaleItem"] = relationship()
 
     __table_args__ = (
+        Index("ix_sale_returns_created_at", "created_at"),
         CheckConstraint("quantity > 0", name="ck_sale_return_qty_positive"),
     )

@@ -1,7 +1,7 @@
 import enum
 import uuid
 
-from sqlalchemy import Integer, ForeignKey, String
+from sqlalchemy import Index, Integer, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -57,6 +57,8 @@ class InventoryMovement(Base, TimestampMixin):
 
     medicine: Mapped["Medicine"] = relationship()
     batch: Mapped["MedicineBatch"] = relationship()
+
+    __table_args__ = (Index("ix_inventory_movements_created_at", "created_at"),)
 
     def __repr__(self) -> str:
         return f"<InventoryMovement {self.reason} {self.quantity_change:+d}>"

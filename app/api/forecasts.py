@@ -6,7 +6,7 @@ GET  /forecasts/{medicine_id}   - Detail view with continuous demand series hist
 POST /forecasts/generate        - Trigger forecast calculation & sync notifications
 """
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import desc, select
@@ -27,11 +27,11 @@ from app.schemas.forecasting import (
     MedicineForecastDetail,
 )
 from app.services.forecasting import (
+    DemandHistory,
     compute_medicine_forecast,
     evaluate_forecast_models,
     generate_demand_forecasts,
     get_daily_demand_series,
-    sync_forecast_notifications,
 )
 from app.services.inventory import get_sellable_stock
 
@@ -68,20 +68,24 @@ def list_forecasts(
 
     results: list[DemandForecastOut] = []
 
-    for med in medicines:
-        # Get latest forecast snapshot for this medicine
-        fc = db.scalar(
+    # Latest snapshot of each medicine
+    latest = {
+        fc.medicine_id: fc
+        for fc in db.scalars(
             select(DemandForecast)
-            .where(DemandForecast.medicine_id == med.id)
-            .order_by(desc(DemandForecast.created_at))
-            .limit(1)
+            .where(DemandForecast.medicine_id.in_([m.id for m in medicines]))
+            .distinct(DemandForecast.medicine_id)
+            .order_by(DemandForecast.medicine_id, desc(DemandForecast.created_at))
         )
+    }
+    history = DemandHistory(
+        db, [m.id for m in medicines], today - timedelta(days=settings.FORECAST_LOOKBACK_DAYS - 1)
+    )
 
+    for med in medicines:
         # If no snapshot exists yet, compute on the fly
-        if fc is None:
-            fc = compute_medicine_forecast(db, med)
-
-        current_stock = get_sellable_stock(db, med.id)
+        fc = latest.get(med.id) or compute_medicine_forecast(db, med, history=history)
+        current_stock = history.sellable(med.id)
         days_until = None
         if fc.predicted_stockout_date is not None:
             days_until = max(0, (fc.predicted_stockout_date - today).days)
@@ -171,7 +175,7 @@ def get_medicine_forecast(
         days_until = max(0, (fc.predicted_stockout_date - today).days)
 
     # Continuous daily history
-    series, _, _ = get_daily_demand_series(db, med.id, lookback_days=lookback_days, as_of=today)
+    series, _, _ = get_daily_demand_series(db, med, lookback_days=lookback_days, as_of=today)
     history_points = [
         DailyDemandPoint(date=pt_date, quantity_sold=qty) for pt_date, qty in series
     ]
@@ -207,7 +211,7 @@ def generate_forecasts(
     """Generate and persist demand forecasts for all active medicines (or single medicine).
     Automatically creates and synchronizes Phase 6 stockout and reorder notifications.
     """
-    forecasts = generate_demand_forecasts(
+    forecasts, alerts = generate_demand_forecasts(
         db,
         method=payload.method,
         medicine_id=payload.medicine_id,
@@ -216,11 +220,8 @@ def generate_forecasts(
         horizon_days=payload.horizon_days,
     )
 
-    sync_result = sync_forecast_notifications(db, forecasts)
-    db.commit()
-
     return GenerateForecastResult(
         forecasts_generated=len(forecasts),
-        notifications_created=sync_result["created"],
-        notifications_resolved=sync_result["resolved"],
+        notifications_created=alerts["created"],
+        notifications_resolved=alerts["resolved"],
     )

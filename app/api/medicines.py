@@ -95,10 +95,13 @@ def _for_user(out, user: User):
     return out
 
 
-def _stock_levels(db: Session, medicine_id: uuid.UUID) -> dict[str, int]:
-    total = inventory_service.get_total_stock(db, medicine_id)
-    sellable = inventory_service.get_sellable_stock(db, medicine_id)
+def _levels(stock: dict, medicine_id: uuid.UUID) -> dict[str, int]:
+    total, sellable = stock.get(medicine_id, (0, 0))
     return {"total_stock": total, "sellable_stock": sellable, "expired_stock": total - sellable}
+
+
+def _stock_levels(db: Session, medicine_id: uuid.UUID) -> dict[str, int]:
+    return _levels(inventory_service.get_stock_levels(db, [medicine_id]), medicine_id)
 
 
 # Columns that are NOT NULL in the database: an explicit null from a client is ignored
@@ -447,12 +450,13 @@ def list_medicines(
     stmt = stmt.order_by(Medicine.name).offset(offset).limit(limit)
     medicines = db.scalars(stmt).unique().all()
 
+    stock = inventory_service.get_stock_levels(db, [m.id for m in medicines])
     results: list[MedicineWithStock] = []
     for m in medicines:
         results.append(
             MedicineWithStock(
                 **_for_user(MedicineOut.model_validate(m), current_user).model_dump(),
-                **_stock_levels(db, m.id),
+                **_levels(stock, m.id),
             )
         )
 

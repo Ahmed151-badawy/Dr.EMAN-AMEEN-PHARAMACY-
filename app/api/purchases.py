@@ -45,15 +45,17 @@ def _resolve_supplier_name(db: Session, supplier_id: uuid.UUID | None) -> str | 
 
 def _to_purchase_out(db: Session, purchase: Purchase) -> PurchaseOut:
     """Assemble a full PurchaseOut — resolves supplier name and medicine names."""
+    names = dict(
+        db.execute(select(Medicine.id, Medicine.name).where(Medicine.id.in_({i.medicine_id for i in purchase.items}))).all()
+    )
     items_out = []
     for item in purchase.items:
-        med = db.get(Medicine, item.medicine_id)
         items_out.append(
             PurchaseItemOut(
                 id=item.id,
                 purchase_id=item.purchase_id,
                 medicine_id=item.medicine_id,
-                medicine_name=med.name if med else "Unknown",
+                medicine_name=names.get(item.medicine_id, "Unknown"),
                 batch_id=item.batch_id,
                 package_unit_id=item.package_unit_id,
                 unit_name=item.unit_name,

@@ -299,7 +299,7 @@ class MedicineBatch(Base, TimestampMixin):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     medicine_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("medicines.id", ondelete="CASCADE"), nullable=False
+        UUID(as_uuid=True), ForeignKey("medicines.id", ondelete="CASCADE"), nullable=False, index=True
     )
     batch_number: Mapped[str | None] = mapped_column(String(100))
     expiry_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)

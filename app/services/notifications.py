@@ -1,4 +1,4 @@
-﻿"""
+"""
 Phase 6 - Inventory Intelligence: Notification Service
 =======================================================
 Rule-based alert generation (no ML). Calls the existing inventory helpers
@@ -40,35 +40,12 @@ from app.services.inventory import (
 # Private helpers
 # ---------------------------------------------------------------------------
 
-def _active_notification(
-    db: Session,
-    *,
-    ntype: NotificationType,
-    medicine_id: Optional[uuid.UUID],
-    batch_id: Optional[uuid.UUID],
-) -> Notification | None:
-    """Return the single unresolved notification matching (type, medicine, batch).
-
-    The composite key uniquely identifies what the alert is about:
-      - LOW_STOCK:     (LOW_STOCK,    medicine_id, None)
-      - EXPIRING_SOON: (EXPIRING_SOON, medicine_id, batch_id)
-      - EXPIRED:       (EXPIRED,       medicine_id, batch_id)
-    """
-    stmt = select(Notification).where(
-        Notification.type == ntype,
-        Notification.is_resolved.is_(False),
-    )
-    if medicine_id is not None:
-        stmt = stmt.where(Notification.related_medicine_id == medicine_id)
-    else:
-        stmt = stmt.where(Notification.related_medicine_id.is_(None))
-
-    if batch_id is not None:
-        stmt = stmt.where(Notification.related_batch_id == batch_id)
-    else:
-        stmt = stmt.where(Notification.related_batch_id.is_(None))
-
-    return db.scalar(stmt)
+def active_notifications(
+    db: Session, ntype: NotificationType
+) -> dict[tuple[uuid.UUID | None, uuid.UUID | None], Notification]:
+    """Unresolved notifications of one type, by (medicine, batch): together they say what the alert is about."""
+    rows = db.scalars(select(Notification).where(Notification.type == ntype, Notification.is_resolved.is_(False)))
+    return {(n.related_medicine_id, n.related_batch_id): n for n in rows}
 
 
 def _create_notification(
@@ -151,6 +128,7 @@ def check_low_stock(db: Session) -> tuple[int, int]:
     low_stock_items = get_low_stock_medicines(db)
     low_medicine_ids: set[uuid.UUID] = {item["medicine_id"] for item in low_stock_items}
 
+    active = active_notifications(db, NotificationType.LOW_STOCK)
     for item in low_stock_items:
         med_id: uuid.UUID = item["medicine_id"]
         current: int = item["current_stock"]
@@ -168,9 +146,7 @@ def check_low_stock(db: Session) -> tuple[int, int]:
             + (" Stock is ZERO — immediate action required." if current == 0 else "")
         )
 
-        existing = _active_notification(
-            db, ntype=NotificationType.LOW_STOCK, medicine_id=med_id, batch_id=None
-        )
+        existing = active.get((med_id, None))
         if existing is None:
             _create_notification(
                 db,
@@ -222,6 +198,7 @@ def check_expiring_batches(db: Session) -> tuple[int, int]:
     expiring = get_expiring_batches(db)  # already filtered by EXPIRY_WARNING_DAYS
     expiring_batch_ids: set[uuid.UUID] = {item["batch_id"] for item in expiring}
 
+    active = active_notifications(db, NotificationType.EXPIRING_SOON)
     for item in expiring:
         batch_id: uuid.UUID = item["batch_id"]
         med_id: uuid.UUID = item["medicine_id"]
@@ -244,12 +221,7 @@ def check_expiring_batches(db: Session) -> tuple[int, int]:
             f"({days_left} day(s) remaining). Quantity: {item['quantity']}."
         )
 
-        existing = _active_notification(
-            db,
-            ntype=NotificationType.EXPIRING_SOON,
-            medicine_id=med_id,
-            batch_id=batch_id,
-        )
+        existing = active.get((med_id, batch_id))
         if existing is None:
             _create_notification(
                 db,
@@ -301,6 +273,7 @@ def check_expired_batches(db: Session) -> tuple[int, int]:
     ).all()
 
     expired_batch_ids: set[uuid.UUID] = set()
+    active = active_notifications(db, NotificationType.EXPIRED)
     for batch, med_name in expired_rows:
         expired_batch_ids.add(batch.id)
         days_expired = (today - batch.expiry_date).days
@@ -311,12 +284,7 @@ def check_expired_batches(db: Session) -> tuple[int, int]:
             f"(expiry: {batch.expiry_date}). Quantity remaining: {batch.quantity}. "
             f"Please write off this stock."
         )
-        existing = _active_notification(
-            db,
-            ntype=NotificationType.EXPIRED,
-            medicine_id=batch.medicine_id,
-            batch_id=batch.id,
-        )
+        existing = active.get((batch.medicine_id, batch.id))
         if existing is None:
             _create_notification(
                 db,

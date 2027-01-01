@@ -22,22 +22,22 @@ def sellable_quantity():
     return func.coalesce(func.sum(case((not_expired(), MedicineBatch.quantity), else_=0)), 0)
 
 
-def get_total_stock(db: Session, medicine_id: uuid.UUID) -> int:
+def get_stock_levels(db: Session, medicine_ids=None) -> dict[uuid.UUID, tuple[int, int]]:
     """
-    Everything on the shelf, expired batches included. Use get_sellable_stock for
-    anything that asks how much is available.
+    (everything on the shelf, what may still be sold) per medicine, in one query.
+    Medicines without any batch are not in the result: use `.get(id, (0, 0))`.
     """
-    total = db.scalar(
-        select(func.coalesce(func.sum(MedicineBatch.quantity), 0)).where(
-            MedicineBatch.medicine_id == medicine_id
-        )
-    )
-    return int(total or 0)
+    stmt = select(
+        MedicineBatch.medicine_id, func.coalesce(func.sum(MedicineBatch.quantity), 0), sellable_quantity()
+    ).group_by(MedicineBatch.medicine_id)
+    if medicine_ids is not None:
+        stmt = stmt.where(MedicineBatch.medicine_id.in_(list(medicine_ids)))
+    return {medicine_id: (int(total), int(sellable)) for medicine_id, total, sellable in db.execute(stmt)}
 
 
 def get_sellable_stock(db: Session, medicine_id: uuid.UUID) -> int:
     """Units that can still be sold: all batches that have not expired."""
-    return int(db.scalar(select(sellable_quantity()).where(MedicineBatch.medicine_id == medicine_id)) or 0)
+    return get_stock_levels(db, [medicine_id]).get(medicine_id, (0, 0))[1]
 
 
 def get_fefo_batches(db: Session, medicine_id: uuid.UUID) -> list[MedicineBatch]:
@@ -95,20 +95,22 @@ def get_low_stock_medicines(db: Session) -> list[dict]:
     count) vs. the medicine's minimum_stock. This must keep working even if the
     AI forecasting service (Phase 7) is unavailable.
     """
-    medicines = db.scalars(select(Medicine).where(Medicine.is_active.is_(True))).all()
-    results = []
-    for med in medicines:
-        available = get_sellable_stock(db, med.id)
-        if available <= med.minimum_stock:
-            results.append(
-                {
-                    "medicine_id": med.id,
-                    "name": med.name,
-                    "current_stock": available,
-                    "minimum_stock": med.minimum_stock,
-                }
-            )
-    return results
+    stock = (
+        select(MedicineBatch.medicine_id, sellable_quantity().label("quantity"))
+        .group_by(MedicineBatch.medicine_id)
+        .subquery()
+    )
+    available = func.coalesce(stock.c.quantity, 0)
+    rows = db.execute(
+        select(Medicine.id, Medicine.name, available, Medicine.minimum_stock)
+        .outerjoin(stock, stock.c.medicine_id == Medicine.id)
+        .where(Medicine.is_active.is_(True), available <= Medicine.minimum_stock)
+        .order_by(Medicine.name)
+    )
+    return [
+        {"medicine_id": i, "name": name, "current_stock": int(quantity), "minimum_stock": minimum}
+        for i, name, quantity, minimum in rows
+    ]
 
 
 def get_expiring_batches(db: Session, within_days: int | None = None) -> list[dict]:
