@@ -27,10 +27,14 @@ services:
         condition: service_healthy
     environment:
       TZ: Africa/Cairo
+      BACKUP_STATUS_FILE: /backups/last_backup.json
     env_file:
       - .env
+    volumes:
+      - ./backups:/backups:ro
+    # Only this PC may reach the API directly; other PCs go through the web server.
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
       interval: 5s

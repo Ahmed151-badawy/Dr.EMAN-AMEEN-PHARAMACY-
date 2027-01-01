@@ -47,7 +47,19 @@ if (-not (Test-Path ".env")) {
 
 # 3. Start containers
 Write-Host "Starting application services with Docker Compose..." -ForegroundColor Green
+New-Item -ItemType Directory -Path "backups" -Force | Out-Null
 docker compose up -d --build
+if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] The system could not start." -ForegroundColor Red; exit 1 }
+
+# A new version may need a newer database structure
+$revision = docker compose exec -T api alembic current
+if (-not ($revision -match "\(head\)")) {
+    Write-Host "Saving the data before updating the database structure..." -ForegroundColor Yellow
+    & "$ScriptDir\backup_database.ps1"
+    if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] Backup failed, so the database was not updated." -ForegroundColor Red; exit 1 }
+}
+docker compose exec -T api alembic upgrade head
+if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] The database structure update failed." -ForegroundColor Red; exit 1 }
 
 # 4. Wait for health check
 $apiPort = 8000

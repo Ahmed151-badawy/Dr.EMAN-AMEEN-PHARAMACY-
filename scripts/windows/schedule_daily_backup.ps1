@@ -19,6 +19,9 @@ $trigger = New-ScheduledTaskTrigger -Daily -At $TaskTime
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
 
+# Tasks left by earlier copies of the system point to folders that are no longer used
+Get-ScheduledTask -TaskName "PharmacyDailyBackup" -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
+
 try {
     Register-ScheduledTask -TaskName "DrEmanAmeenPharmacy_DailyBackup" -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
     Write-Host "[SUCCESS] Daily backup scheduled task registered successfully." -ForegroundColor Green
