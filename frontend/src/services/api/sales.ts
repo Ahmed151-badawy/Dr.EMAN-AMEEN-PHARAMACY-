@@ -49,6 +49,7 @@ export interface SaleOut {
   customer_id?: string | null;
   customer_name?: string | null;
   user_id?: string | null;
+  user_full_name?: string | null;
   total_amount: number;
   discount: number;
   payment_method: PaymentMethod;
@@ -88,6 +89,10 @@ export const salesApi = {
       params: filters as Record<string, any>,
     });
   },
+
+  /** Number of sales and their value less refunds, cancelled sales left out */
+  summary: (from_date: string, to_date: string) =>
+    apiRequest<{ transactions: number; net: string }>("/sales/summary", { params: { from_date, to_date } }),
 
   get: async (id: string): Promise<SaleOut> => {
     return apiRequest<SaleOut>(`/sales/${id}`);

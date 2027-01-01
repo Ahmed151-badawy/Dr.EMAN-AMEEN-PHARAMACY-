@@ -84,3 +84,20 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .app-loading { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; }
 .app-loading-bar { width: 120px; height: 4px; border-radius: var(--radius-full); background: linear-gradient(90deg, var(--color-border) 40%, var(--color-secondary) 50%, var(--color-border) 60%) 0 0 / 250% 100%; animation: loadingSlide 1.2s infinite linear; }
 @keyframes loadingSlide { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+.shell-main { flex: 1; width: 100%; max-width: 1600px; margin: 0 auto; padding: 1.75rem; }
+.shell-notice { margin-bottom: 1.25rem; }
+@media (max-width: 760px) { .shell-main { padding: 1rem 0.75rem; } }
+
+.picker { position: relative; width: 100%; }
+.picker-list { position: absolute; inset-inline: 0; top: calc(100% + 2px); z-index: 50; max-height: 260px; overflow-y: auto; list-style: none; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); box-shadow: var(--shadow-dropdown); }
+.picker-option { padding: 0.5rem 0.75rem; cursor: pointer; border-bottom: 1px solid var(--color-border-subtle); }
+.picker-option:hover, .picker-option[aria-selected="true"] { background: var(--color-primary-light); }
+
+.shell-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; height: var(--header-height); padding: 0 1.5rem; background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
+.shell-search { flex: 1; min-width: 0; max-width: 480px; }
+@media (max-width: 760px) {
+  .shell-header { gap: 0.625rem; padding: 0 0.75rem; }
+  .wide-only { display: none; }
+}
+.shell-content { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-x: clip; }

@@ -32,6 +32,7 @@ import { notificationsApi } from "../services/api/notifications";
 import { Card } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
 import { Skeleton } from "../components/ui/Skeleton";
+import { num, today } from "../lib/format";
 import { NavItemKey } from "../components/layout/navigation";
 
 interface DashboardProps {
@@ -43,12 +44,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const { user } = useAuth();
   const [intelTab, setIntelTab] = useState<"stockouts" | "reorders" | "alerts">("stockouts");
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = today();
 
   // 1. Query Today's Sales & Transactions
   const salesQuery = useQuery({
     queryKey: ["dashboard", "sales", todayStr],
-    queryFn: () => salesApi.list({ from_date: todayStr, to_date: todayStr, limit: 500 }),
+    queryFn: () => salesApi.summary(todayStr, todayStr),
   });
 
   // 2. Query Low Stock Medicines
@@ -88,12 +89,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   });
 
   // Calculate Today's Sales Total and Completed Transactions Count
-  const todaySalesList = salesQuery.data || [];
-  const completedSales = todaySalesList.filter(
-    (s) => s.status === "completed" || s.status === "partially_returned"
-  );
-  const todayRevenue = completedSales.reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
-  const transactionsCount = completedSales.length;
+  const todayRevenue = num(salesQuery.data?.net);
+  const transactionsCount = salesQuery.data?.transactions ?? 0;
 
   const lowStockCount = lowStockQuery.data?.length ?? 0;
   const expiringCount = expiringQuery.data?.length ?? 0;
@@ -174,7 +171,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
           gap: "1.25rem",
         }}
       >
@@ -426,7 +423,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
             gap: "1rem",
           }}
         >
@@ -592,7 +589,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))",
           gap: "1.5rem",
           alignItems: "start",
         }}

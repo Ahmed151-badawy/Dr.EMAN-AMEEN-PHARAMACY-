@@ -5,10 +5,17 @@ import {
   ExpenseCategory,
   ExpenseCategoryBreakdown,
   FinancialPeriodComparison,
-  FinancialSummary,
+  FinancialSummary as FinancialSummaryBase,
   SupplierPayment,
   FinancialPaymentMethod,
 } from "../../types";
+
+export interface FinancialSummary extends FinancialSummaryBase {
+  /** Received from insurance companies in the period */
+  insurance_payments: number;
+  /** Claims the insurance companies have not paid yet, as of now */
+  insurance_receivables: number;
+}
 
 export interface ExpenseCreatePayload {
   category_id: string;
@@ -42,6 +49,7 @@ export interface ExpenseCategoryUpdatePayload {
 }
 
 export interface SupplierPaymentCreatePayload {
+  client_request_id?: string;
   supplier_id: string;
   purchase_id?: string | null;
   amount: number;
@@ -84,9 +92,10 @@ export const financialApi = {
     });
   },
 
-  getPeriodComparison: async (period: "today" | "this_week" | "this_month" = "this_month"): Promise<FinancialPeriodComparison> => {
+  /** The period against the one of the same length right before it. */
+  getPeriodComparison: async (filters: FinancialDateFilters = {}): Promise<FinancialPeriodComparison> => {
     return apiRequest<FinancialPeriodComparison>("/financial/comparison", {
-      params: { period },
+      params: filters as Record<string, any>,
     });
   },
 

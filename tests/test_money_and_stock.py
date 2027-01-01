@@ -209,3 +209,13 @@ def test_two_tills_selling_the_same_things_in_another_order_do_not_block(shop):
     for _ in range(ROUNDS):
         assert at_once(sell(a, b), sell(b, a)) == [201, 201]
     assert shop.stock(a) == shop.stock(b) == 50 - 2 * ROUNDS
+
+
+def test_sales_summary_for_the_dashboard(shop):
+    med = shop.medicine(("A", date.today(), 9))
+    sales = [shop.sell(med, 2).json() for _ in range(3)]
+    shop.take_back(sales[0]["items"][0], 1)
+    shop.post(f"/sales/{sales[1]['id']}/void", {"reason": "mistake"})
+    today = str(date.today())
+    totals = shop.get("/sales/summary", from_date=today, to_date=today)
+    assert (totals["transactions"], D(totals["net"])) == (2, 30)

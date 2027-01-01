@@ -32,3 +32,17 @@ function Write-BackupStatus {
     } | ConvertTo-Json
     [IO.File]::WriteAllText($path, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
+
+function Test-DumpComplete {
+    # pg_dump writes a closing comment last, so its presence proves the file was not cut off.
+    # (Get-Content -Tail is avoided: it can hang on a cut-off file with Arabic text.)
+    param([string]$Path)
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $size = [int][Math]::Min(4096, $stream.Length)
+        [void]$stream.Seek(-$size, [IO.SeekOrigin]::End)
+        $buffer = New-Object byte[] $size
+        $read = $stream.Read($buffer, 0, $size)
+        return [Text.Encoding]::ASCII.GetString($buffer, 0, $read).Contains("PostgreSQL database dump complete")
+    } finally { $stream.Dispose() }
+}

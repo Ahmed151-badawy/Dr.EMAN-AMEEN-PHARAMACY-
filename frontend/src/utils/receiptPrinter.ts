@@ -23,7 +23,14 @@ export interface ReceiptPrintData {
   discount: number;
   totalAmount: number;
   creditBalanceAfter?: number | null;
+  /** Part of the total the insurance company pays */
+  insuranceCovered?: number | null;
+  cancelled?: boolean;
 }
+
+/** Names are typed by people; they must never be read as HTML. */
+const safe = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export function printReceiptDocument(
   data: ReceiptPrintData,
@@ -43,7 +50,7 @@ export function printReceiptDocument(
 
   const paymentMethodLabel =
     paymentLabels[data.paymentMethod.toLowerCase()]?.[isAr ? "ar" : "en"] ||
-    data.paymentMethod.toUpperCase();
+    safe(data.paymentMethod.toUpperCase());
 
   const formattedDate = new Date(data.createdAt).toLocaleString(
     isAr ? "ar-EG" : "en-US",
@@ -185,6 +192,7 @@ export function printReceiptDocument(
 <body>
   <div class="header">
     <div class="pharmacy-title">${isAr ? "صيدلية د. إيمان أمين" : "DR. EMAN AMEEN PHARMACY"}</div>
+    ${data.cancelled ? `<div style="border: 2px solid #000; margin: 6px 0; padding: 4px; font-size: 16px; font-weight: 800;">${isAr ? "ملغاة" : "CANCELLED"}</div>` : ""}
     <div class="pharmacy-subtitle">${isAr ? "رعاية صيدلانية متكاملة - خدمة 24 ساعة" : "Comprehensive Pharmaceutical Care"}</div>
     <div style="font-size: 10px; color: #555;">${isAr ? "المأمورية - الميزانية-دمياط" : "Al-Mamouria - Al-Mezania, Damietta, Egypt"}</div>
   </div>
@@ -200,12 +208,12 @@ export function printReceiptDocument(
     </tr>
     <tr>
       <td>${isAr ? "العميل:" : "Customer:"}</td>
-      <td class="text-end bold">${data.customerName || (isAr ? "عميل نقدي (مباشر)" : "Walk-in Customer")}</td>
+      <td class="text-end bold">${(data.customerName && safe(data.customerName)) || (isAr ? "عميل نقدي (مباشر)" : "Walk-in Customer")}</td>
     </tr>
     ${data.cashierName
       ? `<tr>
       <td>${isAr ? "الكاشير / الصيدلي:" : "Cashier:"}</td>
-      <td class="text-end">${data.cashierName}</td>
+      <td class="text-end">${safe(data.cashierName)}</td>
     </tr>`
       : ""
     }
@@ -230,8 +238,8 @@ export function printReceiptDocument(
         (item) => `
       <tr class="item-row">
         <td>
-          <div>${item.medicineName}</div>
-          ${item.unitName ? `<div style="font-size: 10px; color: #555;">(${item.unitName})</div>` : ""}
+          <div>${safe(item.medicineName)}</div>
+          ${item.unitName ? `<div style="font-size: 10px; color: #555;">(${safe(item.unitName)})</div>` : ""}
         </td>
         <td class="text-center">${item.quantity}</td>
         <td class="text-end">${Number(item.unitPrice).toFixed(2)}</td>
@@ -260,6 +268,10 @@ export function printReceiptDocument(
     </div>
   </div>
 
+  ${data.insuranceCovered
+    ? `<div class="totals-row"><span>${isAr ? "يتحمل التأمين:" : "Paid by insurance:"}</span><span>${Number(data.insuranceCovered).toFixed(2)} ${currency}</span></div>
+       <div class="totals-row"><b>${isAr ? "المدفوع من العميل:" : "Paid by customer:"}</b><b>${(Number(data.totalAmount) - Number(data.insuranceCovered)).toFixed(2)} ${currency}</b></div>`
+    : ""}
   ${data.paymentMethod === "credit" && data.creditBalanceAfter !== undefined && data.creditBalanceAfter !== null
       ? `
   <div class="credit-box">

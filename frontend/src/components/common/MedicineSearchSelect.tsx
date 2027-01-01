@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useI18n } from "../../i18n/i18nContext";
 import { medicinesApi } from "../../services/api/medicines";
 import { Medicine } from "../../types";
 
@@ -8,45 +9,43 @@ interface MedicineSearchSelectProps {
   value: string;
   onSelect: (medicine: Medicine) => void;
   placeholder?: string;
+  /** Filled in by Field */
+  id?: string;
+  "aria-describedby"?: string;
 }
 
 /**
- * Searchable medicine picker. Instead of loading a fixed list into a <select>,
- * it asks the server (GET /medicines?q=...) as the user types, so every
- * medicine in the catalog is reachable by English name, Arabic name,
- * generic name, barcode or SKU.
+ * Medicine picker that asks the server while the user types, so every product is reachable by
+ * English or Arabic name, generic name, barcode or SKU.
  */
-export const MedicineSearchSelect: React.FC<MedicineSearchSelectProps> = ({
-  value,
-  onSelect,
-  placeholder,
-}) => {
+export const MedicineSearchSelect: React.FC<MedicineSearchSelectProps> = ({ value, onSelect, placeholder, id, ...aria }) => {
+  const { t } = useI18n();
+  const listId = useId();
   const [text, setText] = useState("");
   const [debounced, setDebounced] = useState("");
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const closeTimer = useRef<number | undefined>(undefined);
 
-  // Clear the box when the parent resets the row
   useEffect(() => {
     if (!value) setText("");
   }, [value]);
 
   useEffect(() => {
-    const id = window.setTimeout(() => setDebounced(text.trim()), 250);
-    return () => window.clearTimeout(id);
+    const timer = window.setTimeout(() => setDebounced(text.trim()), 250);
+    return () => window.clearTimeout(timer);
   }, [text]);
 
-  const { data: results, isFetching } = useQuery({
+  const { data: results = [], isFetching } = useQuery({
     queryKey: ["medicines", "searchPicker", debounced],
-    queryFn: () =>
-      medicinesApi.list({
-        q: debounced || undefined,
-        active_only: true,
-        limit: 30,
-      }),
+    queryFn: () => medicinesApi.list({ q: debounced || undefined, active_only: true, limit: 30 }),
     enabled: open,
     staleTime: 30_000,
   });
+  useEffect(() => setActive(0), [debounced]);
+
+  // Until the answer to what is typed now has arrived, Enter must not pick from the older list
+  const upToDate = !isFetching && text.trim() === debounced;
 
   const choose = (m: Medicine) => {
     onSelect(m);
@@ -54,12 +53,34 @@ export const MedicineSearchSelect: React.FC<MedicineSearchSelectProps> = ({
     setOpen(false);
   };
 
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault(); // never submit the surrounding form from here
+      if (open && upToDate && results[active]) choose(results[active]);
+    } else if (e.key === "Escape") {
+      setOpen(false);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setOpen(true);
+      setActive((i) => Math.max(0, Math.min(results.length - 1, i + (e.key === "ArrowDown" ? 1 : -1))));
+    }
+  };
+
   return (
-    <div style={{ position: "relative", width: "100%" }}>
+    <div className="picker">
       <input
+        {...aria}
+        id={id}
         type="text"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-activedescendant={open && results[active] ? `${listId}-${active}` : undefined}
+        aria-label={id ? undefined : placeholder}
+        className="control"
         value={text}
         placeholder={placeholder}
+        autoComplete="off"
         onFocus={() => {
           window.clearTimeout(closeTimer.current);
           setOpen(true);
@@ -71,73 +92,29 @@ export const MedicineSearchSelect: React.FC<MedicineSearchSelectProps> = ({
           setText(e.target.value);
           setOpen(true);
         }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault(); // never submit the purchase form from here
-            if (results && results.length > 0) choose(results[0]);
-          } else if (e.key === "Escape") {
-            setOpen(false);
-          }
-        }}
-        autoComplete="off"
-        style={{
-          width: "100%",
-          padding: "0.5rem",
-          borderRadius: "var(--radius-sm)",
-          border: "1px solid var(--color-border)",
-          background: "var(--color-surface)",
-          color: "var(--color-text)",
-          fontSize: "0.85rem",
-        }}
+        onKeyDown={onKeyDown}
       />
       {open && (
-        <div
-          style={{
-            position: "absolute",
-            top: "100%",
-            insetInlineStart: 0,
-            insetInlineEnd: 0,
-            zIndex: 50,
-            maxHeight: "240px",
-            overflowY: "auto",
-            marginTop: "2px",
-            background: "var(--color-surface)",
-            border: "1px solid var(--color-border)",
-            borderRadius: "var(--radius-sm)",
-            boxShadow: "var(--shadow-xl)",
-          }}
-        >
-          {isFetching && !results && (
-            <div style={{ padding: "0.5rem", fontSize: "0.8rem", color: "var(--color-text-muted)" }}>…</div>
-          )}
-          {results && results.length === 0 && (
-            <div style={{ padding: "0.5rem", fontSize: "0.8rem", color: "var(--color-text-muted)" }}>—</div>
-          )}
-          {results?.map((m) => (
-            <div
+        <ul id={listId} role="listbox" className="picker-list">
+          {results.length === 0 && <li className="picker-option muted">{isFetching ? t("common.loading") : t("common.noResults")}</li>}
+          {results.map((m, i) => (
+            <li
               key={m.id}
-              // onMouseDown fires before the input's blur, so the click isn't lost
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              className="picker-option"
+              // mousedown comes before the input loses focus, so the click is not lost
               onMouseDown={(e) => {
                 e.preventDefault();
                 choose(m);
               }}
-              style={{
-                padding: "0.45rem 0.6rem",
-                fontSize: "0.85rem",
-                cursor: "pointer",
-                background: m.id === value ? "var(--color-surface-subtle)" : "transparent",
-                borderBottom: "1px solid var(--color-border-subtle)",
-              }}
             >
-              <div style={{ fontWeight: 600, color: "var(--color-text)" }}>{m.name}</div>
-              {(m.name_ar || m.strength) && (
-                <div style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>
-                  {[m.name_ar, m.strength].filter(Boolean).join(" · ")}
-                </div>
-              )}
-            </div>
+              <div className="strong">{m.name}</div>
+              {(m.name_ar || m.strength) && <div className="small muted">{[m.name_ar, m.strength].filter(Boolean).join(" · ")}</div>}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

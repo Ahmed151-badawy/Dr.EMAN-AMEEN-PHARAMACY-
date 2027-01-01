@@ -1,0 +1,6 @@
+{
+  "creditInFavour": "Credit in the customer's favour",
+  "phonePlaceholder": "e.g. 01012345678",
+  "paymentNotesPlaceholder": "e.g. transfer no. 12345",
+  "creditLimitInvalid": "The credit limit must be zero or more"
+}

@@ -15,8 +15,7 @@ Import-PharmacyEnv $ProjectRoot
 
 if (-not $BackupFile) { $BackupFile = (Read-Host "Path of the .sql backup to restore").Trim('"').Trim("'") }
 if (-not $BackupFile -or -not (Test-Path $BackupFile)) { Write-Host "[ERROR] Backup file not found: $BackupFile" -ForegroundColor Red; exit 1 }
-$complete = Get-Content $BackupFile -Tail 12 | Where-Object { $_ -match "PostgreSQL database dump complete" }
-if (-not $complete) { Write-Host "[ERROR] This backup file is incomplete and cannot be restored." -ForegroundColor Red; exit 1 }
+if (-not (Test-DumpComplete $BackupFile)) { Write-Host "[ERROR] This backup file is incomplete and cannot be restored." -ForegroundColor Red; exit 1 }
 
 $db = docker compose ps -q db
 if ($LASTEXITCODE -ne 0 -or -not $db) { Write-Host "[ERROR] The database is not running. Start the system first." -ForegroundColor Red; exit 1 }

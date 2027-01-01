@@ -80,6 +80,7 @@ class SupplierPaymentCreate(BaseModel):
     payment_method: FinancialPaymentMethod = FinancialPaymentMethod.CASH
     reference_number: str | None = Field(None, max_length=100)
     notes: str | None = Field(None, max_length=500)
+    client_request_id: uuid.UUID | None = None
 
 
 class SupplierPaymentOut(BaseModel):

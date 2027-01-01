@@ -162,7 +162,7 @@ export const Settings: React.FC = () => {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "1fr 1fr 1fr",
+            gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))",
             gap: "1rem",
             background: "var(--color-surface-subtle)",
             padding: "1.25rem",
@@ -227,7 +227,7 @@ export const Settings: React.FC = () => {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "1fr 1fr 1fr",
+              gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))",
               gap: "1rem",
               background: "var(--color-surface-subtle)",
               padding: "1.25rem",

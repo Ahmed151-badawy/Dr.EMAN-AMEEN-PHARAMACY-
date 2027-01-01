@@ -48,6 +48,13 @@ def test_opening_balance_is_set_by_the_administrator_only(shop, supplier):
     assert balance(shop, supplier) == 700
 
 
+def test_a_repeated_payment_counts_once(shop, supplier):
+    import uuid
+    body = {"supplier_id": supplier, "amount": "10", "payment_date": str(date.today()), "client_request_id": str(uuid.uuid4())}
+    assert len({shop.post("/financial/supplier-payments", body)["id"] for _ in range(2)}) == 1
+    assert balance(shop, supplier) == -10
+
+
 def test_payment_must_match_the_order(shop, supplier):
     bought = order(shop, supplier, (shop.medicine(), 10, "5"))
     other = shop.post("/suppliers", {"name": "Other"})["id"]

@@ -10,12 +10,16 @@ interface ModalProps {
   wide?: boolean;
 }
 
-/** Escape closes it, Tab stays inside it, and the focus goes back where it was. */
+/**
+ * Escape or a click outside closes it, unless something was already typed into it.
+ * Tab stays inside it, and the focus goes back where it was.
+ */
 export const Modal: React.FC<ModalProps> = ({ title, onClose, children, footer, wide }) => {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  const typed = useRef(false);
   const titleId = useId();
 
   useEffect(() => {
@@ -32,8 +36,10 @@ export const Modal: React.FC<ModalProps> = ({ title, onClose, children, footer, 
       const open = document.querySelectorAll(".modal");
       if (open[open.length - 1] !== box.current) return;
       if (e.key === "Escape") {
+        // An open list inside the dialog closes first
+        if (document.activeElement?.getAttribute("aria-expanded") === "true") return;
         e.stopPropagation();
-        close.current();
+        if (!typed.current) close.current();
       } else if (e.key === "Tab") {
         const items = inside();
         const edge = e.shiftKey ? items[0] : items[items.length - 1];
@@ -51,8 +57,8 @@ export const Modal: React.FC<ModalProps> = ({ title, onClose, children, footer, 
   }, []);
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} className={`modal animate-fade-in${wide ? " modal-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !typed.current && onClose()}>
+      <div ref={box} className={`modal animate-fade-in${wide ? " modal-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onInput={() => (typed.current = true)}>
         <div className="modal-head">
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="icon-button modal-close" onClick={onClose} aria-label={t("common.close")}>

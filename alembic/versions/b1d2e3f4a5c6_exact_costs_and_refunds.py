@@ -13,7 +13,7 @@ branch_labels = None
 depends_on = None
 
 UUID = postgresql.UUID(as_uuid=True)
-REPEAT_SAFE = ("sales", "sale_returns", "customer_payments")
+REPEAT_SAFE = ("sales", "sale_returns", "customer_payments", "supplier_payments")
 
 
 def upgrade() -> None:

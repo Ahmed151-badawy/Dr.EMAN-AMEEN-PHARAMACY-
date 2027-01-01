@@ -219,7 +219,7 @@ def get_period_comparison(
     def calc_growth(curr: Decimal, prev: Decimal) -> Decimal:
         if prev == Decimal("0.00"):
             return Decimal("100.00") if curr > Decimal("0.00") else Decimal("0.00")
-        return (((curr - prev) / prev) * Decimal("100.00")).quantize(Decimal("0.01"))
+        return (((curr - prev) / abs(prev)) * Decimal("100.00")).quantize(Decimal("0.01"))
 
     return PeriodComparisonOut(
         current_start_date=start_date,
@@ -509,11 +509,16 @@ def list_supplier_payments(
 def create_supplier_payment(
     db: Session, payload: SupplierPaymentCreate, user: User
 ) -> SupplierPayment:
-    supplier = db.get(Supplier, payload.supplier_id)
+    supplier = db.scalar(select(Supplier).where(Supplier.id == payload.supplier_id).with_for_update())
     if not supplier:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Supplier not found"
         )
+
+    if payload.client_request_id:
+        done = db.scalar(select(SupplierPayment).where(SupplierPayment.client_request_id == payload.client_request_id))
+        if done is not None:
+            return done
 
     if payload.purchase_id:
         purchase = db.scalar(select(Purchase).where(Purchase.id == payload.purchase_id).with_for_update())
@@ -536,6 +541,7 @@ def create_supplier_payment(
         amount=payload.amount,
         payment_date=payload.payment_date,
         payment_method=payload.payment_method,
+        client_request_id=payload.client_request_id,
         reference_number=payload.reference_number.strip() if payload.reference_number else None,
         notes=payload.notes.strip() if payload.notes else None,
         created_by=user.id,

@@ -1,0 +1,82 @@
+{
+  "list": {
+    "search": "Search by name, Arabic name, barcode, product code or active ingredient...",
+    "range": "{from} to {to} of {total}",
+    "loadMore": "Load more",
+    "movementsLimit": "Showing the latest {count} movements.",
+    "noPrice": "No selling price",
+    "noPriceHint": "The selling price is 0. Edit the product and enter its price before selling it.",
+    "code": "Code",
+    "general": "General",
+    "generalProduct": "General product",
+    "humanMedicine": "Medicine",
+    "atMost": "At most {count}",
+    "notesExample": "e.g. Water damage during transport",
+    "scheduleShort": {
+      "schedule_1": "Schedule 1",
+      "schedule_2": "Schedule 2",
+      "schedule_3": "Schedule 3",
+      "unscheduled_controlled": "Controlled"
+    }
+  },
+  "editor": {
+    "pharmaTitle": "Pharmaceutical classification",
+    "allDosageCategories": "All dosage categories",
+    "manageIngredients": "Manage active ingredients",
+    "genericName": "Generic name",
+    "stripMain": "Strip / primary unit",
+    "boxMain": "Box / primary unit",
+    "ingredient": "Active ingredient",
+    "amount": "Strength",
+    "amountUnit": "Strength unit",
+    "shownAs": "Shown as (e.g. 500 mg)",
+    "controlledHint": "When it is sold, the till asks for the buyer's name, ID and phone, and the prescription and doctor details.",
+    "scheduleMissing": "Please choose the schedule of this controlled medicine.",
+    "generalTitle": "General merchandise / personal care",
+    "generalText": "This is a general product, so active ingredients, drug families and prescription rules do not apply to it.",
+    "priceMissing": "Enter the selling price."
+  },
+  "pack": {
+    "introTitle": "Packaging and prices:",
+    "intro": "Strip, box and unit prices are calculated from the main price and the quantities. You can change any of them by hand.",
+    "levels": "A. Packaging levels",
+    "pattern": "Packaging pattern",
+    "patterns": {
+      "box_strip_unit": "Strip, box and unit (tablets and capsules)",
+      "box_unit": "Box and unit (ampoules, injections, sachets)",
+      "single_unit": "Single unit (syrups, creams, drops)"
+    },
+    "strip": "Strip",
+    "box": "Box",
+    "stripsPerBox": "Strips per box",
+    "unitsPerStrip": "Units per strip",
+    "unitsPerBox": "Units per box",
+    "sellingOf": "{unit} selling price (EGP)",
+    "costOf": "{unit} cost price (EGP)",
+    "recalculate": "Recalculate suggested prices",
+    "preview": "B. Packaging and price preview",
+    "oneStrip": "1 strip (primary unit)",
+    "oneBox": "1 box",
+    "oneBaseUnit": "1 {unit} (stock unit)",
+    "perStrip": "{price} EGP / strip",
+    "perBox": "{price} EGP / box",
+    "perBoxOfStrips": "{price} EGP ({count} strips)",
+    "perUnit": "{price} EGP / unit",
+    "singlePrice": "{price} EGP (stock and sale unit)",
+    "units": "C. Units and prices",
+    "baseUnit": "Base unit (x1)",
+    "factor": "Contains {factor} units",
+    "allowSelling": "Can be sold",
+    "defaultAtTill": "Default at the till",
+    "custom": "Changed by hand",
+    "suggested": "Suggested",
+    "reset": "Reset",
+    "barcode": "Barcode of this unit",
+    "optional": "Optional",
+    "legacyUnits": "Additional older units"
+  },
+  "batch": {
+    "quantityHint": "In the smallest unit (tablets, not boxes)",
+    "costHint": "Cost of one smallest unit, not of the box"
+  }
+}

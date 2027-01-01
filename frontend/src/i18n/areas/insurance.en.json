@@ -1,0 +1,18 @@
+{
+  "title": "Insurance Claims",
+  "subtitle": "What insurance companies owe the pharmacy",
+  "companies": "Insurance companies",
+  "newCompany": "New company",
+  "noCompanies": "Add the companies you deal with so they appear at the till.",
+  "company": "Company",
+  "member": "Member no.",
+  "approval": "Approval no.",
+  "claimed": "Claimed",
+  "received": "Received",
+  "update": "Update",
+  "none": "No claims here",
+  "pending": "Not sent",
+  "submitted": "Sent",
+  "paid": "Paid",
+  "rejected": "Rejected"
+}

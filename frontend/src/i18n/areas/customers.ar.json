@@ -1,0 +1,6 @@
+{
+  "creditInFavour": "رصيد لصالح العميل",
+  "phonePlaceholder": "مثال: 01012345678",
+  "paymentNotesPlaceholder": "مثال: تحويل رقم 12345",
+  "creditLimitInvalid": "يجب أن يكون الحد الائتماني صفراً أو أكثر"
+}

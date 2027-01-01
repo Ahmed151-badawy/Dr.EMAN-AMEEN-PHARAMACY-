@@ -1,0 +1,21 @@
+{
+  "fromDate": "From date",
+  "toDate": "To date",
+  "sectionProfit": "Sales and profit",
+  "sectionCash": "Cash in the period",
+  "sectionBalances": "Balances",
+  "balancesNote": "(as of now, whatever the period)",
+  "insuranceReceivables": "Owed by insurance companies",
+  "insuranceReceivablesHint": "Claims not paid yet",
+  "cash": {
+    "directSales": "Sales paid at the till",
+    "customers": "Collected from credit customers",
+    "insurers": "Received from insurance companies",
+    "refunds": "Refunds to customers",
+    "suppliers": "Paid to suppliers"
+  },
+  "selectCategory": "Select a category",
+  "expensesTotal": "All expenses in the period",
+  "paymentsTotal": "All supplier payments in the period",
+  "showing": "Showing {from} to {to}"
+}

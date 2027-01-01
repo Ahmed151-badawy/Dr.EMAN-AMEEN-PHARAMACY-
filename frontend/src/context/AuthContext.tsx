@@ -1,4 +1,5 @@
-﻿import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { User } from "../types";
 import { authApi } from "../services/api/auth";
 import { getStoredToken, setStoredToken, removeStoredToken } from "../services/api/client";
@@ -16,6 +17,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const queries = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(() => getStoredToken());
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -45,6 +47,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     refreshUser();
 
     const handleUnauthorized = () => {
+      queries.clear();
       removeStoredToken();
       setUser(null);
       setToken(null);
@@ -70,6 +73,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = () => {
+    queries.clear(); // the next person must not see this one's data
     removeStoredToken();
     setUser(null);
     setToken(null);

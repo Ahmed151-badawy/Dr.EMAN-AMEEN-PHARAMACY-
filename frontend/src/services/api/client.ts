@@ -3,6 +3,8 @@
  * Handles base URL, auth token header injection, JSON parsing, and error extraction.
  */
 
+import { toArabic } from "./arabicMessages";
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 const TOKEN_STORAGE_KEY = "pharmacy_auth_token";
 
@@ -111,7 +113,7 @@ export async function apiRequest<T = any>(
         if (text) errorMessage = [text, ...(detail.errors ?? [])].join("\n");
       }
       if (typeof data.detail === "string") {
-        errorMessage = data.detail;
+        errorMessage = arabic() ? toArabic(data.detail) : data.detail;
       } else if (Array.isArray(data.detail) && data.detail[0]?.msg) {
         errorMessage = `${data.detail[0].loc.join(".")}: ${data.detail[0].msg}`;
       }

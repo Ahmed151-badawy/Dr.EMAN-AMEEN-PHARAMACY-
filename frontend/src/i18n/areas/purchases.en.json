@@ -1,0 +1,23 @@
+{
+  "orderNumber": "Order no.",
+  "partiallyReceived": "Partly received",
+  "buyingUnit": "Package",
+  "packagePrice": "Price of this package (EGP)",
+  "baseCount": "= {count} {unit}",
+  "baseCountPlain": "= {count} smallest units",
+  "removeLine": "Remove line",
+  "lineReceived": "Received",
+  "lineWaiting": "Waiting",
+  "arrivedQuantity": "Packages that arrived",
+  "quantityRange": "Enter a whole number from 1 to {max}.",
+  "partialHint": "Lower the quantity or untick a line if something is missing.",
+  "notArrived": "Did not arrive. It stays on the order.",
+  "restStays": "What did not arrive stays on the order, and you can receive it later.",
+  "cancelOrder": "Cancel order",
+  "cancelRest": "Cancel the missing part",
+  "cancelOrderText": "The whole order will be cancelled. This cannot be undone.",
+  "cancelRestText": "Only what has not arrived is cancelled. What you already received stays in stock and on the supplier's account.",
+  "reasonHint": "At least 3 letters.",
+  "orderCancelled": "Order cancelled.",
+  "restCancelled": "The missing part was cancelled."
+}

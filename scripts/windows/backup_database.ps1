@@ -43,9 +43,7 @@ $copied = $LASTEXITCODE
 docker compose exec -T db rm -f $inside
 if ($copied -ne 0 -or -not (Test-Path $tempFile)) { Stop-Backup "The backup could not be copied out of the database container." }
 
-# pg_dump writes this line last, so its presence proves the file is complete.
-$complete = Get-Content $tempFile -Tail 12 | Where-Object { $_ -match "PostgreSQL database dump complete" }
-if (-not $complete) { Stop-Backup "The backup file is incomplete." }
+if (-not (Test-DumpComplete $tempFile)) { Stop-Backup "The backup file is incomplete." }
 
 Move-Item $tempFile $finalFile -Force
 $bytes = (Get-Item $finalFile).Length

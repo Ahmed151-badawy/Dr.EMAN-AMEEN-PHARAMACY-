@@ -104,7 +104,7 @@ def update_customer_credit_account(
         customer.credit_status = payload.credit_status
     if payload.credit_limit is not None:
         customer.credit_limit = payload.credit_limit
-    if payload.payment_terms_days is not None:
+    if "payment_terms_days" in payload.model_fields_set:
         customer.payment_terms_days = payload.payment_terms_days
     audit.record(db, admin, "credit_terms_changed", "customer", customer.id, customer.name, before, audit.snapshot(customer, *fields))
 

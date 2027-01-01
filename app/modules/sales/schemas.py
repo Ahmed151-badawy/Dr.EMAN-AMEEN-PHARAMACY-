@@ -148,3 +148,8 @@ class SaleReturnOut(BaseModel):
     refund_amount: Decimal
     insurer_part: Decimal
     created_at: datetime
+
+
+class SalesTotals(BaseModel):
+    transactions: int
+    net: Decimal

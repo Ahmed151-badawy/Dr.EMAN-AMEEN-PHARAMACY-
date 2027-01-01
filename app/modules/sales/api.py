@@ -6,11 +6,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.modules.users.permissions import get_current_user, require_roles
+from app.core.money import money
 from app.core.database import get_db
 from app.modules.customers.models import Customer
 from app.modules.catalogue.models import Medicine
 from app.modules.catalogue.models import MedicineBatch
-from app.modules.sales.models import Sale, SaleItem, SaleReturn
+from app.modules.sales.models import Sale, SaleItem, SaleReturn, SaleStatus
 from app.modules.users.models import User, UserRole
 from app.modules.sales.schemas import (
     SaleCreate,
@@ -18,6 +19,7 @@ from app.modules.sales.schemas import (
     SaleOut,
     SaleReturnCreate,
     SaleReturnOut,
+    SalesTotals,
     SaleSummary,
     VoidSale,
 )
@@ -213,6 +215,19 @@ def list_sales(
         )
         for s in sales
     ]
+
+
+@router.get("/summary", response_model=SalesTotals)
+def sales_totals(from_date: date, to_date: date, db: Session = Depends(get_db), _current_user: User = Depends(get_current_user)):
+    """Number of sales in the period and their value less the refunds given in it."""
+    def within(column):
+        return column >= datetime.combine(from_date, time.min), column <= datetime.combine(to_date, time.max)
+
+    count, sold = db.execute(
+        select(func.count(Sale.id), func.sum(Sale.total_amount)).where(*within(Sale.created_at), Sale.status != SaleStatus.VOID)
+    ).one()
+    refunded = db.scalar(select(func.sum(SaleReturn.refund_amount)).where(*within(SaleReturn.created_at)))
+    return SalesTotals(transactions=count, net=money(sold) - money(refunded))
 
 
 @router.get("/{sale_id}", response_model=SaleOut)

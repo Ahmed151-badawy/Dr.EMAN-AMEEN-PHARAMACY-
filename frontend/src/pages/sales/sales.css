@@ -1,0 +1,15 @@
+.sale-filters { align-items: flex-end; }
+.sale-number { font-family: monospace; font-size: 0.85rem; font-weight: 700; color: var(--color-primary); text-decoration: none; }
+.sale-number:hover { text-decoration: underline; }
+.sale-customer { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 600; }
+.sale-customer svg { color: var(--color-primary); flex-shrink: 0; }
+
+.sale-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.75rem; }
+.sale-meta, .sale-box { padding: 1rem; font-size: 0.85rem; background: var(--color-surface-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); }
+.sale-meta dt, .sale-totals dt { color: var(--color-text-muted); }
+.sale-meta dd { margin-top: 0.2rem; font-weight: 700; }
+.sale-heading { font-size: 1rem; color: var(--color-text); }
+
+.sale-totals { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; padding-top: 1rem; border-top: 1.5px solid var(--color-border); font-size: 0.9rem; }
+.sale-totals > div { display: flex; gap: 2rem; }
+.sale-totals .sale-total, .sale-totals .sale-total dt { font-size: 1.2rem; font-weight: 800; color: var(--color-primary); }
