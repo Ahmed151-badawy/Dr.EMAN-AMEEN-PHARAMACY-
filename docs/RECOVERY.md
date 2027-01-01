@@ -18,7 +18,7 @@ Before restoring any backup:
    scripts\windows\restore_database.bat "C:\Path\To\Backup.sql"
    ```
 3. Type `yes` when prompted to confirm.
-4. The script streams the SQL dump into `psql` within the database container.
+4. The script saves the current data, then restores in one transaction: if anything in the file is wrong, the current data stays as it was. It also brings an older backup up to the current database structure.
 5. Once completed, restart the system to refresh application caches:
    ```cmd
    scripts\windows\restart_pharmacy.bat

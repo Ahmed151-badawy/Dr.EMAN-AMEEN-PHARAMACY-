@@ -7,8 +7,12 @@ Regulatory authorities (Egyptian Drug Authority / Ministry of Health) mandate co
 ## 1. Automated Daily Backups
 The system includes an automated backup utility that:
 1. Performs consistent, atomic database dumps using `pg_dump` with `--clean --if-exists --no-owner`.
-2. Validates backup size and SQL header integrity.
-3. Implements an automatic **30-day retention policy** (removing older backups).
+2. Checks that the file is complete before keeping it.
+3. Copies it to `BACKUP_COPY_DIR` (see `.env`) and checks that the copy is identical.
+4. Removes backups older than 30 days, always keeping the newest 14.
+5. Writes `backups\last_backup.json`; the application warns managers when the last good backup is older than 36 hours.
+
+Backup files are not encrypted.
 
 ### Manual Backup Execution:
 Double-click `scripts\windows\backup_database.bat` or run:
@@ -31,4 +35,4 @@ This registers a high-priority scheduled task (`DrEmanAmeenPharmacy_DailyBackup`
 > 
 > **Recommended Practice:**
 > - Keep daily backups in `.\backups`.
-> - Configure an automated sync (e.g. daily USB flash drive copy or encrypted cloud storage drive) to maintain a secondary copy on a separate physical device.
+> - Set `BACKUP_COPY_DIR` in `.env` to a folder on a USB drive, another disk or a synchronised folder. Every backup is then copied there.
