@@ -38,7 +38,9 @@ class ReceiveItemIn(BaseModel):
 
     purchase_item_id: uuid.UUID
     expiry_date: date
-    batch_number: str | None = None
+    batch_number: str | None = Field(default=None, max_length=100)
+    # Packages that actually arrived. Left out means everything ordered on this line.
+    quantity: int | None = Field(default=None, gt=0)
 
 
 class ReceivePurchaseIn(BaseModel):
@@ -139,4 +141,5 @@ class InventoryMovementOut(BaseModel):
     reference_type: str | None
     reference_id: uuid.UUID | None
     created_by: uuid.UUID | None
+    notes: str | None = None
     created_at: datetime

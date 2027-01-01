@@ -3,9 +3,10 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import select, func, case, or_, and_
+from sqlalchemy import select, func, case, or_
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.money import ZERO, dec, money
 from app.models.credit import (
     CreditTransactionType,
     CustomerCreditTransaction,
@@ -84,375 +85,146 @@ def calculate_inventory_value(db: Session) -> Decimal:
     return Decimal(str(res or 0)).quantize(Decimal("0.01"))
 
 
-def get_financial_summary(
-    db: Session, start_date: date, end_date: date
-) -> FinancialSummaryOut:
+_BUCKET = (
+    "gross_sales", "discounts", "sales", "direct_sales", "sold_cost",
+    "returns", "direct_returns", "returned_cost",
+    "expenses", "supplier_payments", "customer_payments",
+)
+
+
+def _daily_totals(db: Session, start_date: date, end_date: date) -> dict[date, dict[str, Decimal]]:
     """
-    Computes complete financial KPIs and reconciliation metrics for the period [start_date, end_date].
-    Uses deterministic Decimal arithmetic and actual batch acquisition costs for COGS.
+    The only place where sales, costs and cash are added up. The daily report shows these rows and
+    the summary is their sum, so the two can never disagree.
     """
     if start_date > end_date:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="start_date cannot be after end_date",
         )
+    days = {
+        start_date + timedelta(days=i): dict.fromkeys(_BUCKET, ZERO)
+        for i in range((end_date - start_date).days + 1)
+    }
 
-    # 1. Fetch Sales in period
-    sales = (
-        db.scalars(
-            select(Sale)
-            .options(
-                joinedload(Sale.items).joinedload(SaleItem.batch)
+    def add(rows, *names):
+        for day, *values in rows:
+            day = date.fromisoformat(day) if isinstance(day, str) else day
+            for name, value in zip(names, values):
+                days[day][name] += dec(value)
+
+    def by_day(day, *columns):
+        return select(day, *columns).where(day >= start_date, day <= end_date).group_by(day)
+
+    not_credit = Sale.payment_method != PaymentMethod.CREDIT
+    sale_day = func.date(Sale.created_at)
+    add(
+        db.execute(
+            by_day(
+                sale_day,
+                func.sum(Sale.total_amount + Sale.discount),
+                func.sum(Sale.discount),
+                func.sum(Sale.total_amount),
+                func.sum(case((not_credit, Sale.total_amount), else_=0)),
+            ).where(Sale.status != SaleStatus.VOID)
+        ),
+        "gross_sales", "discounts", "sales", "direct_sales",
+    )
+    add(
+        db.execute(
+            by_day(sale_day, func.sum(SaleItem.base_quantity * SaleItem.unit_cost))
+            .join_from(Sale, SaleItem, SaleItem.sale_id == Sale.id)
+            .where(Sale.status != SaleStatus.VOID)
+        ),
+        "sold_cost",
+    )
+    # Goods that came back damaged are not in stock again, so their cost stays an expense
+    add(
+        db.execute(
+            by_day(
+                func.date(SaleReturn.created_at),
+                func.sum(SaleReturn.refund_amount),
+                func.sum(case((not_credit, SaleReturn.refund_amount), else_=0)),
+                func.sum(case((SaleReturn.restocked.is_(True), SaleReturn.base_quantity * SaleItem.unit_cost), else_=0)),
             )
-            .where(
-                func.date(Sale.created_at) >= start_date,
-                func.date(Sale.created_at) <= end_date,
-                Sale.status != SaleStatus.VOID,
-            )
-        )
-        .unique()
-        .all()
+            .join_from(SaleReturn, SaleItem, SaleItem.id == SaleReturn.sale_item_id)
+            .join(Sale, Sale.id == SaleItem.sale_id)
+        ),
+        "returns", "direct_returns", "returned_cost",
     )
+    add(db.execute(by_day(func.date(CustomerPayment.created_at), func.sum(CustomerPayment.amount))), "customer_payments")
+    add(db.execute(by_day(Expense.expense_date, func.sum(Expense.amount))), "expenses")
+    add(db.execute(by_day(SupplierPayment.payment_date, func.sum(SupplierPayment.amount))), "supplier_payments")
+    return days
 
-    gross_sales = Decimal("0.00")
-    total_discounts = Decimal("0.00")
-    sales_invoiced = Decimal("0.00")
-    sold_cogs = Decimal("0.00")
-    direct_paid_sales = Decimal("0.00")
 
-    for sale in sales:
-        s_total = Decimal(str(sale.total_amount))
-        s_discount = Decimal(str(sale.discount))
-        gross_sales += (s_total + s_discount)
-        total_discounts += s_discount
-        sales_invoiced += s_total
+def _results(t: dict[str, Decimal]) -> dict[str, Decimal]:
+    """Profit and cash flow from one set of totals. Negative figures are shown, never hidden."""
+    net_sales = money(t["sales"] - t["returns"])
+    cogs = money(t["sold_cost"] - t["returned_cost"])
+    expenses = money(t["expenses"])
+    cash_in = money(t["direct_sales"] + t["customer_payments"] - t["direct_returns"])
+    cash_out = money(expenses + t["supplier_payments"])
+    return {
+        "net_sales": net_sales,
+        "cogs": cogs,
+        "gross_profit": net_sales - cogs,
+        "operating_expenses": expenses,
+        "net_profit": net_sales - cogs - expenses,
+        "cash_inflow": cash_in,
+        "cash_outflow": cash_out,
+        "net_cash_flow": cash_in - cash_out,
+    }
 
-        # Direct cash inflows (non-credit checkouts)
-        if sale.payment_method != PaymentMethod.CREDIT:
-            direct_paid_sales += s_total
 
-        # COGS of items sold in this sale (in base units)
-        for item in sale.items:
-            qty = item.base_quantity if item.base_quantity is not None else item.quantity
-            b_cost = Decimal(str(item.batch.purchase_price)) if item.batch else Decimal("0.00")
-            sold_cogs += (Decimal(str(qty)) * b_cost)
+def get_financial_summary(db: Session, start_date: date, end_date: date) -> FinancialSummaryOut:
+    """Profit, cash and balances for the period, both days included."""
+    days = _daily_totals(db, start_date, end_date)
+    total = {name: sum((day[name] for day in days.values()), ZERO) for name in _BUCKET}
+    r = _results(total)
 
-    # 2. Fetch Returns in period
-    returns = (
-        db.scalars(
-            select(SaleReturn)
-            .options(
-                joinedload(SaleReturn.sale_item).joinedload(SaleItem.sale),
-                joinedload(SaleReturn.sale_item).joinedload(SaleItem.batch),
-            )
-            .where(
-                func.date(SaleReturn.created_at) >= start_date,
-                func.date(SaleReturn.created_at) <= end_date,
-            )
-        )
-        .unique()
-        .all()
-    )
-
-    returns_amount = Decimal("0.00")
-    returned_cogs = Decimal("0.00")
-    direct_return_refunds = Decimal("0.00")
-
-    for ret in returns:
-        s_item = ret.sale_item
-        if not s_item or not s_item.sale:
-            continue
-        sale = s_item.sale
-        qty = Decimal(str(ret.quantity))
-
-        # Recompute proportional effective unit price (matching sale return logic)
-        subtotal = sum((Decimal(str(it.total_price)) for it in sale.items), Decimal("0.00"))
-        if subtotal > Decimal("0.00") and Decimal(str(sale.discount)) > Decimal("0.00"):
-            eff_unit = (Decimal(str(s_item.unit_price)) * Decimal(str(sale.total_amount)) / subtotal).quantize(Decimal("0.01"))
-            ret_val = (eff_unit * qty).quantize(Decimal("0.01"))
-        else:
-            ret_val = (Decimal(str(s_item.unit_price)) * qty).quantize(Decimal("0.01"))
-
-        returns_amount += ret_val
-
-        # Returned batch cost in base units
-        ret_conv = Decimal(str(s_item.conversion_factor or 1.0))
-        ret_base_qty = Decimal(str(ret.quantity)) * ret_conv
-        b_cost = Decimal(str(s_item.batch.purchase_price)) if s_item.batch else Decimal("0.00")
-        returned_cogs += (ret_base_qty * b_cost)
-
-        # Cash refund disbursed if original sale was non-credit
-        if sale.payment_method != PaymentMethod.CREDIT:
-            direct_return_refunds += ret_val
-
-    # 3. Customer debt payments collected in period
-    credit_payments = db.scalar(
-        select(func.coalesce(func.sum(CustomerPayment.amount), Decimal("0.00"))).where(
-            func.date(CustomerPayment.created_at) >= start_date,
-            func.date(CustomerPayment.created_at) <= end_date,
-        )
-    )
-    customer_payments_collected = Decimal(str(credit_payments or 0)).quantize(Decimal("0.01"))
-
-    # 4. Operating expenses in period
-    expenses_val = db.scalar(
-        select(func.coalesce(func.sum(Expense.amount), Decimal("0.00"))).where(
-            Expense.expense_date >= start_date,
-            Expense.expense_date <= end_date,
-        )
-    )
-    operating_expenses = Decimal(str(expenses_val or 0)).quantize(Decimal("0.01"))
-
-    # 5. Supplier payments disbursed in period
-    supp_payments_val = db.scalar(
-        select(func.coalesce(func.sum(SupplierPayment.amount), Decimal("0.00"))).where(
-            SupplierPayment.payment_date >= start_date,
-            SupplierPayment.payment_date <= end_date,
-        )
-    )
-    supplier_payments = Decimal(str(supp_payments_val or 0)).quantize(Decimal("0.01"))
-
-    # 6. Final KPIs
-    net_sales = (sales_invoiced - returns_amount).quantize(Decimal("0.01"))
-    if net_sales < Decimal("0.00"):
-        net_sales = Decimal("0.00")
-
-    cogs = (sold_cogs - returned_cogs).quantize(Decimal("0.01"))
-    if cogs < Decimal("0.00"):
-        cogs = Decimal("0.00")
-
-    gross_profit = (net_sales - cogs).quantize(Decimal("0.01"))
-    gross_margin_pct = (
-        ((gross_profit / net_sales) * Decimal("100.00")).quantize(Decimal("0.01"))
-        if net_sales > Decimal("0.00")
-        else Decimal("0.00")
-    )
-
-    net_profit = (gross_profit - operating_expenses).quantize(Decimal("0.01"))
-    net_margin_pct = (
-        ((net_profit / net_sales) * Decimal("100.00")).quantize(Decimal("0.01"))
-        if net_sales > Decimal("0.00")
-        else Decimal("0.00")
-    )
-
-    cash_inflow = (
-        direct_paid_sales + customer_payments_collected - direct_return_refunds
-    ).quantize(Decimal("0.01"))
-    if cash_inflow < Decimal("0.00"):
-        cash_inflow = Decimal("0.00")
-
-    cash_outflow = (operating_expenses + supplier_payments).quantize(Decimal("0.01"))
-    net_cash_flow = (cash_inflow - cash_outflow).quantize(Decimal("0.01"))
-
-    credit_receivables = calculate_credit_receivables(db)
-    inventory_value = calculate_inventory_value(db)
+    def percent(part: Decimal) -> Decimal:
+        return money(part / r["net_sales"] * 100) if r["net_sales"] > 0 else ZERO
 
     return FinancialSummaryOut(
         start_date=start_date,
         end_date=end_date,
-        gross_sales=gross_sales.quantize(Decimal("0.01")),
-        sales_invoiced=sales_invoiced.quantize(Decimal("0.01")),
-        discounts=total_discounts.quantize(Decimal("0.01")),
-        sales_revenue=sales_invoiced.quantize(Decimal("0.01")),
-        returns_amount=returns_amount.quantize(Decimal("0.01")),
-        net_sales=net_sales,
-        cogs=cogs,
-        gross_profit=gross_profit,
-        gross_margin_pct=gross_margin_pct,
-        operating_expenses=operating_expenses,
-        net_profit=net_profit,
-        net_margin_pct=net_margin_pct,
-        direct_paid_sales=direct_paid_sales.quantize(Decimal("0.01")),
-        customer_payments_collected=customer_payments_collected.quantize(Decimal("0.01")),
-        direct_return_refunds=direct_return_refunds.quantize(Decimal("0.01")),
-        cash_inflow=cash_inflow,
-        supplier_payments=supplier_payments.quantize(Decimal("0.01")),
-        cash_outflow=cash_outflow,
-        net_cash_flow=net_cash_flow,
-        credit_receivables=credit_receivables,
-        inventory_value=inventory_value,
+        gross_sales=money(total["gross_sales"]),
+        sales_invoiced=money(total["sales"]),
+        discounts=money(total["discounts"]),
+        sales_revenue=money(total["sales"]),
+        returns_amount=money(total["returns"]),
+        gross_margin_pct=percent(r["gross_profit"]),
+        net_margin_pct=percent(r["net_profit"]),
+        direct_paid_sales=money(total["direct_sales"]),
+        customer_payments_collected=money(total["customer_payments"]),
+        direct_return_refunds=money(total["direct_returns"]),
+        supplier_payments=money(total["supplier_payments"]),
+        credit_receivables=calculate_credit_receivables(db),
+        inventory_value=calculate_inventory_value(db),
+        **r,
     )
 
 
-def get_daily_breakdown(
-    db: Session, start_date: date, end_date: date
-) -> list[DailyFinancialOut]:
-    """Generates daily reconciled financial rows for table and charts."""
-    if start_date > end_date:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="start_date cannot be after end_date",
-        )
-
-    # Pre-populate day buckets
-    days: dict[date, dict[str, Decimal]] = {}
-    curr = start_date
-    while curr <= end_date:
-        days[curr] = {
-            "sales": Decimal("0.00"),
-            "direct_sales": Decimal("0.00"),
-            "returns": Decimal("0.00"),
-            "direct_returns": Decimal("0.00"),
-            "sold_cogs": Decimal("0.00"),
-            "ret_cogs": Decimal("0.00"),
-            "expenses": Decimal("0.00"),
-            "supp_payments": Decimal("0.00"),
-            "cust_payments": Decimal("0.00"),
-        }
-        curr += timedelta(days=1)
-
-    # 1. Sales
-    sales = (
-        db.scalars(
-            select(Sale)
-            .options(
-                joinedload(Sale.items).joinedload(SaleItem.batch)
-            )
-            .where(
-                func.date(Sale.created_at) >= start_date,
-                func.date(Sale.created_at) <= end_date,
-                Sale.status != SaleStatus.VOID,
-            )
-        )
-        .unique()
-        .all()
-    )
-
-    for sale in sales:
-        d = sale.created_at.date()
-        if d in days:
-            s_val = Decimal(str(sale.total_amount))
-            days[d]["sales"] += s_val
-            if sale.payment_method != PaymentMethod.CREDIT:
-                days[d]["direct_sales"] += s_val
-            for it in sale.items:
-                c = Decimal(str(it.batch.purchase_price)) if it.batch else Decimal("0.00")
-                days[d]["sold_cogs"] += (Decimal(str(it.quantity)) * c)
-
-    # 2. Returns
-    returns = (
-        db.scalars(
-            select(SaleReturn)
-            .options(
-                joinedload(SaleReturn.sale_item).joinedload(SaleItem.sale),
-                joinedload(SaleReturn.sale_item).joinedload(SaleItem.batch),
-            )
-            .where(
-                func.date(SaleReturn.created_at) >= start_date,
-                func.date(SaleReturn.created_at) <= end_date,
-            )
-        )
-        .unique()
-        .all()
-    )
-
-    for ret in returns:
-        d = ret.created_at.date()
-        if d in days and ret.sale_item and ret.sale_item.sale:
-            s_item = ret.sale_item
-            sale = s_item.sale
-            qty = Decimal(str(ret.quantity))
-
-            subtotal = sum((Decimal(str(it.unit_price)) * it.quantity for it in sale.items), Decimal("0.00"))
-            if subtotal > Decimal("0.00") and Decimal(str(sale.discount)) > Decimal("0.00"):
-                eff_unit = (Decimal(str(s_item.unit_price)) * Decimal(str(sale.total_amount)) / subtotal).quantize(Decimal("0.01"))
-                r_val = (eff_unit * qty).quantize(Decimal("0.01"))
-            else:
-                r_val = (Decimal(str(s_item.unit_price)) * qty).quantize(Decimal("0.01"))
-
-            days[d]["returns"] += r_val
-            c = Decimal(str(s_item.batch.purchase_price)) if s_item.batch else Decimal("0.00")
-            days[d]["ret_cogs"] += (qty * c)
-            if sale.payment_method != PaymentMethod.CREDIT:
-                days[d]["direct_returns"] += r_val
-
-    # 3. Customer Payments
-    payments = db.execute(
-        select(
-            func.date(CustomerPayment.created_at).label("d"),
-            func.sum(CustomerPayment.amount).label("amt"),
-        )
-        .where(
-            func.date(CustomerPayment.created_at) >= start_date,
-            func.date(CustomerPayment.created_at) <= end_date,
-        )
-        .group_by(func.date(CustomerPayment.created_at))
-    ).all()
-    for row in payments:
-        if row.d in days:
-            days[row.d]["cust_payments"] += Decimal(str(row.amt or 0))
-
-    # 4. Expenses
-    exps = db.execute(
-        select(
-            Expense.expense_date.label("d"),
-            func.sum(Expense.amount).label("amt"),
-        )
-        .where(
-            Expense.expense_date >= start_date,
-            Expense.expense_date <= end_date,
-        )
-        .group_by(Expense.expense_date)
-    ).all()
-    for row in exps:
-        if row.d in days:
-            days[row.d]["expenses"] += Decimal(str(row.amt or 0))
-
-    # 5. Supplier Payments
-    supps = db.execute(
-        select(
-            SupplierPayment.payment_date.label("d"),
-            func.sum(SupplierPayment.amount).label("amt"),
-        )
-        .where(
-            SupplierPayment.payment_date >= start_date,
-            SupplierPayment.payment_date <= end_date,
-        )
-        .group_by(SupplierPayment.payment_date)
-    ).all()
-    for row in supps:
-        if row.d in days:
-            days[row.d]["supp_payments"] += Decimal(str(row.amt or 0))
-
-    # Format result
-    result: list[DailyFinancialOut] = []
-    for d in sorted(days.keys()):
-        bucket = days[d]
-        net_sales = max(Decimal("0.00"), bucket["sales"] - bucket["returns"]).quantize(Decimal("0.01"))
-        cogs = max(Decimal("0.00"), bucket["sold_cogs"] - bucket["ret_cogs"]).quantize(Decimal("0.01"))
-        gross_profit = (net_sales - cogs).quantize(Decimal("0.01"))
-        expenses = bucket["expenses"].quantize(Decimal("0.01"))
-        net_profit = (gross_profit - expenses).quantize(Decimal("0.01"))
-
-        cash_in = max(
-            Decimal("0.00"),
-            bucket["direct_sales"] + bucket["cust_payments"] - bucket["direct_returns"],
-        ).quantize(Decimal("0.01"))
-        cash_out = (expenses + bucket["supp_payments"]).quantize(Decimal("0.01"))
-        net_cash_flow = (cash_in - cash_out).quantize(Decimal("0.01"))
-
-        result.append(
+def get_daily_breakdown(db: Session, start_date: date, end_date: date) -> list[DailyFinancialOut]:
+    """One row per day for the table and charts."""
+    rows = []
+    for day, t in sorted(_daily_totals(db, start_date, end_date).items()):
+        r = _results(t)
+        rows.append(
             DailyFinancialOut(
-                date=d,
-                sales=bucket["sales"].quantize(Decimal("0.01")),
-                sales_revenue=bucket["sales"].quantize(Decimal("0.01")),
-                returns=bucket["returns"].quantize(Decimal("0.01")),
-                sales_returns=bucket["returns"].quantize(Decimal("0.01")),
-                net_sales=net_sales,
-                cogs=cogs,
-                gross_profit=gross_profit,
-                expenses=expenses,
-                operating_expenses=expenses,
-                net_profit=net_profit,
-                cash_in=cash_in,
-                cash_inflow=cash_in,
-                cash_out=cash_out,
-                cash_outflow=cash_out,
-                net_cash_flow=net_cash_flow,
+                date=day,
+                sales=money(t["sales"]),
+                sales_revenue=money(t["sales"]),
+                returns=money(t["returns"]),
+                sales_returns=money(t["returns"]),
+                expenses=r["operating_expenses"],
+                cash_in=r["cash_inflow"],
+                cash_out=r["cash_outflow"],
+                **r,
             )
         )
-
-    return result
+    return rows
 
 
 def get_period_comparison(

@@ -54,6 +54,9 @@ class Sale(Base, TimestampMixin):
     )
 
     # Controlled Medicines Audit Trail & Purchaser Attribution
+    # Sent by the till: repeating a request with the same id never sells twice
+    client_request_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), unique=True)
+
     has_controlled_medicine: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     purchaser_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
     purchaser_id_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -102,6 +105,8 @@ class SaleItem(Base, TimestampMixin):
     base_quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     unit_price: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
     total_price: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    # Cost of one base unit on the day of the sale
+    unit_cost: Mapped[float] = mapped_column(Numeric(14, 6), nullable=False, default=0)
 
     # Immutable Historical Transaction Snapshots
     medicine_name_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -134,6 +139,13 @@ class SaleReturn(Base, TimestampMixin):
         UUID(as_uuid=True), ForeignKey("sale_items.id", ondelete="CASCADE"), nullable=False
     )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    base_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    # What the customer got back, after the sale's discount
+    refund_amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    client_request_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), unique=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
     reason: Mapped[str | None] = mapped_column(String(255))
     restocked: Mapped[bool] = mapped_column(default=True)
 

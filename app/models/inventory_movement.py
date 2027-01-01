@@ -49,6 +49,8 @@ class InventoryMovement(Base, TimestampMixin):
     reference_type: Mapped[str | None] = mapped_column(String(50))
     reference_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 
+    notes: Mapped[str | None] = mapped_column(String(255))
+
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

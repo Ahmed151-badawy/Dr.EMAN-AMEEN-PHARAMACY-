@@ -304,7 +304,8 @@ class MedicineBatch(Base, TimestampMixin):
     batch_number: Mapped[str | None] = mapped_column(String(100))
     expiry_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    purchase_price: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    # Cost of one base unit. Six decimals, so a 10.00 box of 30 tablets is not rounded to 9.90.
+    purchase_price: Mapped[float] = mapped_column(Numeric(14, 6), nullable=False)
     supplier_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("suppliers.id", ondelete="SET NULL")
     )

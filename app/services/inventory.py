@@ -67,6 +67,7 @@ def record_movement(
     reference_type: str | None = None,
     reference_id: uuid.UUID | None = None,
     created_by: uuid.UUID | None = None,
+    notes: str | None = None,
 ) -> InventoryMovement:
     """
     Append-only write to the inventory ledger. Callers are responsible for
@@ -82,6 +83,7 @@ def record_movement(
         reference_type=reference_type,
         reference_id=reference_id,
         created_by=created_by,
+        notes=notes,
     )
     db.add(movement)
     return movement

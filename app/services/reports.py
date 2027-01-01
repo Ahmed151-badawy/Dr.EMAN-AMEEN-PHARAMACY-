@@ -7,7 +7,7 @@ from typing import Any
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.audit_log import AuditLog
@@ -108,7 +108,7 @@ def query_controlled_transactions(
         if user_id:
             sale_stmt = sale_stmt.where(Sale.user_id == user_id)
         if invoice_ref:
-            sale_stmt = sale_stmt.where(func.cast(Sale.id, func.text()).ilike(f"%{invoice_ref.strip()}%"))
+            sale_stmt = sale_stmt.where(cast(Sale.id, String).ilike(f"%{invoice_ref.strip()}%"))
 
         sale_rows = db.execute(sale_stmt).all()
         for s_item, sale, med, batch, cust, emp in sale_rows:
@@ -192,14 +192,14 @@ def query_controlled_transactions(
         if user_id:
             return_stmt = return_stmt.where(Sale.user_id == user_id)
         if invoice_ref:
-            return_stmt = return_stmt.where(func.cast(Sale.id, func.text()).ilike(f"%{invoice_ref.strip()}%"))
+            return_stmt = return_stmt.where(cast(Sale.id, String).ilike(f"%{invoice_ref.strip()}%"))
 
         return_rows = db.execute(return_stmt).all()
         for s_return, s_item, sale, med, batch, cust, emp in return_rows:
             sched = s_item.controlled_schedule_snapshot or med.controlled_schedule
             en_sched, ar_sched = get_schedule_display(sched)
             conv = float(s_item.conversion_factor or 1.0)
-            base_ret_qty = int(round(s_return.quantity * conv))
+            base_ret_qty = s_return.base_quantity
 
             results.append({
                 "transaction_id": str(s_return.id),
@@ -221,7 +221,7 @@ def query_controlled_transactions(
                 "conversion_factor": conv,
                 "base_quantity": base_ret_qty,
                 "unit_price": float(s_item.unit_price),
-                "total_price": float(Decimal(str(s_item.unit_price)) * Decimal(str(s_return.quantity))),
+                "total_price": float(s_return.refund_amount),
                 "customer_id": str(cust.id) if cust else None,
                 "customer_name": cust.name if cust else None,
                 "customer_phone": cust.phone if cust else None,

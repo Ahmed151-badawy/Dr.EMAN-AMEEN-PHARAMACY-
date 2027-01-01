@@ -1,9 +1,11 @@
 import uuid
+from datetime import date
 from dataclasses import dataclass
 from decimal import Decimal
 
 from fastapi import HTTPException, status
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.customer import Customer
@@ -12,13 +14,15 @@ from app.models.credit import (
     CreditTransactionType,
     CustomerCreditTransaction,
 )
+from app.core.money import ZERO, dec, money
+from app.core.transaction import atomic
 from app.models.inventory_movement import MovementReason
 from app.models.medicine import Medicine, MedicineBatch, MedicinePackageUnit
-from app.models.sale import Sale, SaleItem, SaleReturn, SaleStatus, PaymentMethod
+from app.models.sale import PaymentMethod, Sale, SaleItem, SaleReturn, SaleStatus
 from app.models.user import User
 from app.schemas.sale import SaleCreate, SaleReturnCreate
 from app.services.credit import calculate_customer_balance
-from app.services.inventory import get_sellable_stock, get_total_stock, not_expired, record_movement
+from app.services.inventory import record_movement
 from app.core.controlled_policy import validate_controlled_sale_compliance
 
 
@@ -35,13 +39,39 @@ class _Allocation:
     total_price: Decimal
 
 
+def _lock_batches(db: Session, medicine_ids: set[uuid.UUID]) -> dict[uuid.UUID, list[MedicineBatch]]:
+    """
+    Lock every batch the sale may touch, always in the same order, so two tills can neither
+    sell the same box nor block each other. Batches are returned first-expiry-first-out.
+    """
+    rows = db.scalars(
+        select(MedicineBatch)
+        .where(MedicineBatch.medicine_id.in_(medicine_ids), MedicineBatch.quantity > 0)
+        .order_by(MedicineBatch.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    batches: dict[uuid.UUID, list[MedicineBatch]] = {m: [] for m in medicine_ids}
+    for batch in sorted(rows, key=lambda b: (b.expiry_date, b.created_at, b.id)):
+        batches[batch.medicine_id].append(batch)
+    return batches
+
+
 def _allocate_fefo_item(
-    db: Session, medicine_id: uuid.UUID, quantity: int, package_unit_id: uuid.UUID | None = None
+    db: Session,
+    medicine_id: uuid.UUID,
+    quantity: int,
+    package_unit_id: uuid.UUID | None,
+    batches: list[MedicineBatch],
+    remaining: dict[uuid.UUID, int],
 ) -> list[_Allocation]:
     """
-    Lock and reserve stock for one cart line, supporting packaging units.
-    Converts selling unit quantity to base unit quantity, then allocates in FEFO order.
-    Expired batches are never used, even when nothing else is left.
+    Reserve stock for one cart line from the locked `batches`. `remaining` holds what earlier
+    lines of the same sale have left in each batch. Expired batches are never used.
+
+    A batch that covers whole packages is recorded in packages. When a package has to be made up
+    from two batches, its parts are recorded in base units ("10 tablets" and "20 tablets"), so the
+    recorded quantities always add up to what was sold.
     """
     medicine = db.get(Medicine, medicine_id)
     if medicine is None or not medicine.is_active:
@@ -103,76 +133,82 @@ def _allocate_fefo_item(
         )
     base_quantity_needed = int(raw_base_quantity)
 
-    batches = db.scalars(
-        select(MedicineBatch)
-        .where(MedicineBatch.medicine_id == medicine_id, MedicineBatch.quantity > 0, not_expired())
-        .order_by(MedicineBatch.expiry_date.asc())
-        .with_for_update()
-    ).all()
-
-    remaining_base = base_quantity_needed
-    allocations: list[_Allocation] = []
-    line_total = (Decimal(str(quantity)) * unit_price).quantize(Decimal("0.01"))
-
-    for batch in batches:
-        if remaining_base <= 0:
-            break
-        take_base = min(batch.quantity, remaining_base)
-        
-        # Calculate proportional selling quantity and price for this batch allocation
-        if base_quantity_needed == take_base and not allocations:
-            # Entire line fulfilled by this single batch (most common case)
-            alloc_qty = quantity
-            alloc_price = line_total
-        else:
-            # Proportional split across batches
-            ratio = Decimal(str(take_base)) / Decimal(str(base_quantity_needed))
-            alloc_qty = max(1, int(round(Decimal(str(quantity)) * ratio)))
-            alloc_price = (line_total * ratio).quantize(Decimal("0.01"))
-
-        allocations.append(
-            _Allocation(
-                medicine=medicine,
-                batch=batch,
-                package_unit=package_unit,
-                unit_name=unit_name,
-                conversion_factor=conversion_factor,
-                quantity=alloc_qty,
-                base_quantity=take_base,
-                unit_price=unit_price,
-                total_price=alloc_price,
-            )
-        )
-        remaining_base -= take_base
-
-    if remaining_base > 0:
-        available_base = base_quantity_needed - remaining_base
+    today = date.today()
+    sellable = [b for b in batches if b.expiry_date >= today]
+    available = sum(remaining[b.id] for b in sellable)
+    if available < base_quantity_needed:
         detail = (
             f"Insufficient stock for '{medicine.name}': requested {quantity} {unit_name} "
-            f"({base_quantity_needed} base units), only {available_base} base units available"
+            f"({base_quantity_needed} base units), only {available} base units available"
         )
         # The cashier may be looking at boxes that are on the shelf but may not be sold
-        expired = get_total_stock(db, medicine_id) - get_sellable_stock(db, medicine_id)
+        expired = sum(b.quantity for b in batches if b.expiry_date < today)
         if expired > 0:
             detail += f". {expired} expired base units cannot be sold and must be written off"
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
-    # Adjust rounding discrepancy on total_price if split across batches
-    if len(allocations) > 1:
-        sum_alloc = sum((a.total_price for a in allocations), Decimal("0.00"))
-        diff = line_total - sum_alloc
-        if diff != Decimal("0.00"):
-            allocations[-1].total_price += diff
-
+    line_total = money(quantity * unit_price)
+    factor = int(conversion_factor)
+    allocations: list[_Allocation] = []
+    taken, charged = 0, ZERO
+    for batch in sellable:
+        take = min(remaining[batch.id], base_quantity_needed - taken)
+        if take <= 0:
+            continue
+        remaining[batch.id] -= take
+        taken += take
+        # Price of everything taken so far minus what is already charged: never off by a piastre
+        price = money(line_total * taken / base_quantity_needed) - charged
+        charged += price
+        whole = take % factor == 0
+        allocations.append(
+            _Allocation(
+                medicine=medicine,
+                batch=batch,
+                package_unit=package_unit if whole else None,
+                unit_name=unit_name if whole else (medicine.base_unit_name or "Unit"),
+                conversion_factor=conversion_factor if whole else Decimal("1"),
+                quantity=take // factor if whole else take,
+                base_quantity=take,
+                unit_price=unit_price if whole else money(unit_price / conversion_factor),
+                total_price=price,
+            )
+        )
+        if taken == base_quantity_needed:
+            break
     return allocations
 
 
+def _already_done(db: Session, model, request_id: uuid.UUID | None, user_id: uuid.UUID, owner_column):
+    """The record made by an earlier copy of the same request, if there is one."""
+    if request_id is None:
+        return None
+    found = db.scalar(select(model).where(model.client_request_id == request_id))
+    if found is not None and getattr(found, owner_column) != user_id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This request id was already used")
+    return found
+
+
 def create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
-    """
-    Process full checkout with multi-unit packaging support.
-    Validates, reserves stock in base units atomically, creates sale items with
-    immutable unit snapshot, decrements batch base quantities, and writes movements.
-    """
+    """Checkout. Sending the same client_request_id again returns the first sale."""
+    user_id = cashier.id
+    done = _already_done(db, Sale, payload.client_request_id, user_id, "user_id")
+    if done is not None:
+        return done
+    try:
+        with atomic(db):
+            sale = _create_sale(db, payload, cashier)
+    except IntegrityError:
+        # The same request arrived twice at the same moment and the other copy was saved first
+        done = _already_done(db, Sale, payload.client_request_id, user_id, "user_id")
+        if done is None:
+            raise
+        return done
+    db.refresh(sale)
+    return sale
+
+
+def _create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
     customer: Customer | None = None
     current_credit_balance: Decimal = Decimal("0.00")
 
@@ -204,11 +240,15 @@ def create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
                 status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found"
             )
 
-    # Pass 1: validate and reserve (row-locked) allocations for every cart line
+    # Pass 1: lock the stock, then reserve it line by line
+    batches = _lock_batches(db, {item.medicine_id for item in payload.items})
+    remaining = {b.id: b.quantity for rows in batches.values() for b in rows}
     all_allocations: list[_Allocation] = []
     for item in payload.items:
         all_allocations.extend(
-            _allocate_fefo_item(db, item.medicine_id, item.quantity, item.package_unit_id)
+            _allocate_fefo_item(
+                db, item.medicine_id, item.quantity, item.package_unit_id, batches[item.medicine_id], remaining
+            )
         )
 
     subtotal = sum((a.total_price for a in all_allocations), Decimal("0.00"))
@@ -262,6 +302,7 @@ def create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
         doctor_name=payload.doctor_name,
         doctor_license=payload.doctor_license,
         prescription_date=payload.prescription_date,
+        client_request_id=payload.client_request_id,
     )
     db.add(sale)
     db.flush()
@@ -279,6 +320,7 @@ def create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
             quantity=alloc.quantity,
             unit_price=alloc.unit_price,
             total_price=alloc.total_price,
+            unit_cost=alloc.batch.purchase_price,
             medicine_name_snapshot=alloc.medicine.name,
             classification_snapshot="controlled" if alloc.medicine.is_controlled else "ordinary",
             controlled_schedule_snapshot=alloc.medicine.controlled_schedule if alloc.medicine.is_controlled else None,
@@ -314,116 +356,115 @@ def create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
         )
         db.add(credit_tx)
 
-    db.commit()
-    db.refresh(sale)
     return sale
 
 
-def create_return(db: Session, payload: SaleReturnCreate, user: User) -> SaleReturn:
-    """
-    Process sale return. Return quantity is expressed in original selling units.
-    Restores base units to the batch using the authoritative sale_item conversion_factor snapshot.
-    """
-    sale_item = db.scalar(
-        select(SaleItem).where(SaleItem.id == payload.sale_item_id).with_for_update()
+def _create_return(db: Session, payload: SaleReturnCreate, user: User) -> SaleReturn:
+    sale_id = db.scalar(select(SaleItem.sale_id).where(SaleItem.id == payload.sale_item_id))
+    if sale_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sale item not found")
+    # Locking the sale makes returns of the same invoice wait for each other
+    sale = db.scalar(
+        select(Sale).where(Sale.id == sale_id).with_for_update().execution_options(populate_existing=True)
     )
-    if sale_item is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Sale item not found"
-        )
+    if sale.status == SaleStatus.VOID:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This sale was cancelled")
+    item = next(i for i in sale.items if i.id == payload.sale_item_id)
 
-    already_returned = db.scalar(
-        select(func.coalesce(func.sum(SaleReturn.quantity), 0)).where(
-            SaleReturn.sale_item_id == sale_item.id
-        )
-    )
-    available_to_return = sale_item.quantity - int(already_returned or 0)
-
-    if payload.quantity > available_to_return:
+    previous = db.scalars(
+        select(SaleReturn).join(SaleItem, SaleItem.id == SaleReturn.sale_item_id).where(SaleItem.sale_id == sale.id)
+    ).all()
+    mine = [r for r in previous if r.sale_item_id == item.id]
+    returned = sum(r.quantity for r in mine)
+    if payload.quantity > item.quantity - returned:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 f"Cannot return {payload.quantity} units — only "
-                f"{available_to_return} of this line item remain un-returned"
+                f"{item.quantity - returned} of this line item remain un-returned"
             ),
         )
 
+    # Work from running totals, so several part returns add up exactly to the whole line
+    now_returned = returned + payload.quantity
+    base_units = max(0, item.base_quantity * now_returned // item.quantity - sum(r.base_quantity for r in mine))
+    sale_total = dec(sale.total_amount)
+    refunded = sum((dec(r.refund_amount) for r in previous), ZERO)
+    everything_back = sum(r.quantity for r in previous) + payload.quantity == sum(i.quantity for i in sale.items)
+    if everything_back:
+        refund = sale_total - refunded
+    else:
+        subtotal = sum((dec(i.total_price) for i in sale.items), ZERO)
+        paid = dec(item.total_price) * sale_total / subtotal if subtotal else ZERO
+        refund = money(paid * now_returned / item.quantity) - sum((dec(r.refund_amount) for r in mine), ZERO)
+    refund = min(max(refund, ZERO), max(sale_total - refunded, ZERO))
+
     sale_return = SaleReturn(
-        sale_item_id=sale_item.id,
+        sale_item_id=item.id,
         quantity=payload.quantity,
+        base_quantity=base_units,
+        refund_amount=refund,
         reason=payload.reason,
         restocked=payload.restock,
+        client_request_id=payload.client_request_id,
+        created_by=user.id,
     )
     db.add(sale_return)
     db.flush()
 
-    if payload.restock:
-        batch = db.get(MedicineBatch, sale_item.batch_id)
-        # Restore stock using authoritative historical conversion factor snapshot
-        conv_factor = Decimal(str(sale_item.conversion_factor or 1.0))
-        raw_restock = Decimal(str(payload.quantity)) * conv_factor
-        if raw_restock != Decimal(int(raw_restock)):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Unsupported fractional restock quantity: {raw_restock}. Must be a whole number of base units.",
-            )
-        base_units_to_restock = int(raw_restock)
-        batch.quantity += base_units_to_restock
+    if payload.restock and base_units:
+        batch = db.scalar(
+            select(MedicineBatch)
+            .where(MedicineBatch.id == item.batch_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        batch.quantity += base_units
         record_movement(
             db,
-            medicine_id=sale_item.medicine_id,
-            batch_id=sale_item.batch_id,
-            quantity_change=base_units_to_restock,
+            medicine_id=item.medicine_id,
+            batch_id=item.batch_id,
+            quantity_change=base_units,
             reason=MovementReason.SALE_RETURN,
             reference_type="sale_return",
             reference_id=sale_return.id,
             created_by=user.id,
         )
 
-    # Recompute the parent sale's status based on total returned vs. sold
-    sale = db.get(Sale, sale_item.sale_id)
-    total_sold = db.scalar(
-        select(func.coalesce(func.sum(SaleItem.quantity), 0))
-        .where(SaleItem.sale_id == sale.id)
-    )
-    total_returned = db.scalar(
-        select(func.coalesce(func.sum(SaleReturn.quantity), 0))
-        .select_from(SaleReturn)
-        .join(SaleItem, SaleItem.id == SaleReturn.sale_item_id)
-        .where(SaleItem.sale_id == sale.id)
-    )
-    if total_returned >= total_sold:
-        sale.status = SaleStatus.RETURNED
-    elif total_returned > 0:
-        sale.status = SaleStatus.PARTIALLY_RETURNED
+    sale.status = SaleStatus.RETURNED if everything_back else SaleStatus.PARTIALLY_RETURNED
 
-    # If this was a CREDIT sale, adjust customer credit ledger atomically
-    if sale.payment_method == PaymentMethod.CREDIT and sale.customer_id is not None:
-        subtotal = sum((Decimal(str(it.total_price)) for it in sale.items), Decimal("0.00"))
-        if subtotal > Decimal("0.00") and sale.discount > Decimal("0.00"):
-            unit_effective_price = (Decimal(str(sale_item.unit_price)) * Decimal(str(sale.total_amount)) / subtotal).quantize(Decimal("0.01"))
-            return_amount = (unit_effective_price * Decimal(str(payload.quantity))).quantize(Decimal("0.01"))
-        else:
-            return_amount = (Decimal(str(sale_item.unit_price)) * Decimal(str(payload.quantity))).quantize(Decimal("0.01"))
-
-        customer = db.scalar(
-            select(Customer).where(Customer.id == sale.customer_id).with_for_update()
-        )
-        if customer is not None:
-            current_bal = calculate_customer_balance(db, customer.id)
-            new_bal = max(Decimal("0.00"), current_bal - return_amount)
-            credit_tx = CustomerCreditTransaction(
-                customer_id=customer.id,
+    if sale.payment_method == PaymentMethod.CREDIT and sale.customer_id is not None and refund > 0:
+        db.scalar(select(Customer.id).where(Customer.id == sale.customer_id).with_for_update())
+        # Below zero means the pharmacy owes the customer, who had already paid
+        balance = calculate_customer_balance(db, sale.customer_id) - refund
+        db.add(
+            CustomerCreditTransaction(
+                customer_id=sale.customer_id,
                 transaction_type=CreditTransactionType.RETURN,
-                amount=return_amount,
-                balance_after=new_bal,
+                amount=refund,
+                balance_after=balance,
                 sale_id=sale.id,
                 return_id=sale_return.id,
-                notes=f"Credit return for sale #{str(sale.id)[:8]} ({payload.quantity} {sale_item.unit_name or 'unit'}(s))",
+                notes=f"Credit return for sale #{str(sale.id)[:8]} ({payload.quantity} {item.unit_name or 'unit'}(s))",
                 created_by=user.id,
             )
-            db.add(credit_tx)
+        )
+    return sale_return
 
-    db.commit()
+
+def create_return(db: Session, payload: SaleReturnCreate, user: User) -> SaleReturn:
+    """Take back all or part of one sale line. The refund is what the customer really paid for it."""
+    user_id = user.id
+    done = _already_done(db, SaleReturn, payload.client_request_id, user_id, "created_by")
+    if done is not None:
+        return done
+    try:
+        with atomic(db):
+            sale_return = _create_return(db, payload, user)
+    except IntegrityError:
+        done = _already_done(db, SaleReturn, payload.client_request_id, user_id, "created_by")
+        if done is None:
+            raise
+        return done
     db.refresh(sale_return)
     return sale_return

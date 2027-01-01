@@ -15,6 +15,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.money import money, unit_cost
 from app.models.inventory_movement import MovementReason
 from app.models.medicine import Medicine, MedicineBatch, MedicinePackageUnit
 from app.models.purchase import Purchase, PurchaseItem, PurchaseStatus
@@ -81,11 +82,21 @@ def create_purchase(db: Session, payload: PurchaseCreate, user: User) -> Purchas
 
         if req.package_unit_id:
             pkg_unit = db.get(MedicinePackageUnit, req.package_unit_id)
-            if pkg_unit and pkg_unit.medicine_id == req.medicine_id:
-                conv_factor = Decimal(str(pkg_unit.conversion_factor))
-                unit_name = pkg_unit.unit_name_en
+            if pkg_unit is None or pkg_unit.medicine_id != req.medicine_id or not pkg_unit.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"The chosen package does not belong to '{med.name}'",
+                )
+            conv_factor = Decimal(str(pkg_unit.conversion_factor))
+            unit_name = pkg_unit.unit_name_en
 
-        base_qty = int(Decimal(str(req.quantity)) * conv_factor)
+        raw_base_qty = req.quantity * conv_factor
+        base_qty = int(raw_base_qty)
+        if base_qty != raw_base_qty:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{req.quantity} {unit_name} of '{med.name}' is not a whole number of base units",
+            )
 
         item = PurchaseItem(
             purchase_id=purchase.id,
@@ -125,7 +136,12 @@ def receive_purchase(
       4. Mark purchase RECEIVED.
     """
     # 1. Fetch and validate purchase.
-    purchase = db.get(Purchase, purchase_id)
+    purchase = db.scalar(
+        select(Purchase)
+        .where(Purchase.id == purchase_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if purchase is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase not found")
 
@@ -147,6 +163,10 @@ def receive_purchase(
 
     # Check all supplied item IDs actually belong to this purchase.
     supplied_ids = {ri.purchase_item_id for ri in payload.items}
+    if len(supplied_ids) != len(payload.items):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="A line can be received only once per delivery"
+        )
     unknown = supplied_ids - purchase_items_by_id.keys()
     if unknown:
         raise HTTPException(
@@ -165,8 +185,32 @@ def receive_purchase(
                 detail=f"Purchase item {pi.id} has already been received (batch already created)",
             )
 
-        conv_factor = Decimal(str(pi.conversion_factor or 1.0))
-        base_unit_cost = (pi.unit_price / conv_factor).quantize(Decimal("0.01"))
+        arrived = receive_item.quantity or pi.quantity
+        if arrived > pi.quantity:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot receive {arrived}: only {pi.quantity} are still expected on this line",
+            )
+        conv_factor = Decimal(str(pi.conversion_factor or 1))
+        if arrived < pi.quantity:
+            # The rest stays on the order as its own line, waiting for the next delivery
+            missing = pi.quantity - arrived
+            purchase.items.append(
+                PurchaseItem(
+                    medicine_id=pi.medicine_id,
+                    package_unit_id=pi.package_unit_id,
+                    unit_name=pi.unit_name,
+                    conversion_factor=pi.conversion_factor,
+                    quantity=missing,
+                    base_quantity=int(missing * conv_factor),
+                    unit_price=pi.unit_price,
+                    total_price=money(missing * pi.unit_price),
+                )
+            )
+            pi.quantity = arrived
+            pi.base_quantity = int(arrived * conv_factor)
+            pi.total_price = money(arrived * pi.unit_price)
+        base_unit_cost = unit_cost(pi.unit_price / conv_factor)
 
         # Create the MedicineBatch for this delivery lot in base units
         batch = MedicineBatch(
@@ -195,8 +239,9 @@ def receive_purchase(
         # Link the batch back to the purchase item so we know where stock came from.
         pi.batch_id = batch.id
 
-    # 4. Mark the purchase received.
-    purchase.status = PurchaseStatus.RECEIVED
+    # 4. The order stays open until every line has arrived.
+    waiting = any(item.batch_id is None for item in purchase.items)
+    purchase.status = PurchaseStatus.PARTIALLY_RECEIVED if waiting else PurchaseStatus.RECEIVED
 
     db.commit()
     db.refresh(purchase)
@@ -222,7 +267,12 @@ def write_off_stock(db: Session, payload: WriteOffRequest, user: User) -> None:
             ),
         )
 
-    batch = db.get(MedicineBatch, payload.batch_id)
+    batch = db.scalar(
+        select(MedicineBatch)
+        .where(MedicineBatch.id == payload.batch_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if batch is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -249,6 +299,7 @@ def write_off_stock(db: Session, payload: WriteOffRequest, user: User) -> None:
         reference_type="write_off",
         reference_id=None,
         created_by=user.id,
+        notes=payload.notes,
     )
 
     db.commit()

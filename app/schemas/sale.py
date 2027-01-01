@@ -21,6 +21,7 @@ class SaleCreate(BaseModel):
     payment_method: PaymentMethod = PaymentMethod.CASH
     discount: Decimal = Field(default=Decimal("0"), ge=0)
     items: list[SaleItemRequest] = Field(min_length=1)
+    client_request_id: uuid.UUID | None = None
 
     # Controlled Medicines Audit Trail & Purchaser Attribution
     purchaser_name: str | None = Field(default=None, max_length=150)
@@ -47,6 +48,7 @@ class SaleItemOut(BaseModel):
     quantity: int
     unit_price: Decimal
     total_price: Decimal
+    returned_quantity: int = 0
 
     # Historical Immutable Snapshots
     medicine_name_snapshot: str | None = None
@@ -103,8 +105,9 @@ class SaleSummary(BaseModel):
 class SaleReturnCreate(BaseModel):
     sale_item_id: uuid.UUID
     quantity: int = Field(gt=0)
-    reason: str | None = None
+    reason: str | None = Field(default=None, max_length=255)
     restock: bool = True
+    client_request_id: uuid.UUID | None = None
 
 
 class SaleReturnOut(BaseModel):
@@ -115,4 +118,6 @@ class SaleReturnOut(BaseModel):
     quantity: int
     reason: str | None
     restocked: bool
+    base_quantity: int
+    refund_amount: Decimal
     created_at: datetime

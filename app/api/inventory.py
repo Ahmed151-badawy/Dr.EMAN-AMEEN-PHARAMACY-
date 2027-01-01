@@ -81,6 +81,7 @@ def list_movements(
             reference_type=mv.reference_type,
             reference_id=mv.reference_id,
             created_by=mv.created_by,
+            notes=mv.notes,
             created_at=mv.created_at,
         )
         for mv in movements

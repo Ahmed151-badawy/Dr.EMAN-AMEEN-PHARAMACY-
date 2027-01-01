@@ -155,6 +155,18 @@ def record_customer_payment(
             status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found"
         )
 
+    # Checked after the lock, so a repeated request sees the first one
+    if payload.client_request_id is not None:
+        done = db.scalar(
+            select(CustomerPayment).where(CustomerPayment.client_request_id == payload.client_request_id)
+        )
+        if done is not None:
+            if done.customer_id != customer.id or done.user_id != cashier.id:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT, detail="This request id was already used"
+                )
+            return done
+
     current_balance = calculate_customer_balance(db, customer_id)
     if current_balance <= 0:
         raise HTTPException(
@@ -177,6 +189,7 @@ def record_customer_payment(
         amount=payload.amount,
         payment_method=payload.payment_method,
         notes=payload.notes,
+        client_request_id=payload.client_request_id,
         user_id=cashier.id,
     )
     db.add(payment)

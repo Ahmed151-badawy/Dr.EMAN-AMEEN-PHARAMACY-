@@ -24,9 +24,10 @@ class CustomerCreditAccountUpdate(BaseModel):
 
 
 class CustomerPaymentCreate(BaseModel):
-    amount: Decimal = Field(..., gt=0, decimal_places=2)
+    amount: Decimal = Field(..., gt=0, max_digits=10, decimal_places=2)
     payment_method: CustomerPaymentMethod = CustomerPaymentMethod.CASH
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=255)
+    client_request_id: uuid.UUID | None = None
 
 
 class CustomerPaymentOut(BaseModel):

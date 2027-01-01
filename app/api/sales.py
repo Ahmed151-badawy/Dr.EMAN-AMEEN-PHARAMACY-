@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime, time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import get_current_user, require_roles
@@ -10,7 +10,7 @@ from app.core.database import get_db
 from app.models.customer import Customer
 from app.models.medicine import Medicine
 from app.models.medicine import MedicineBatch
-from app.models.sale import Sale, SaleItem
+from app.models.sale import Sale, SaleItem, SaleReturn
 from app.models.user import User, UserRole
 from app.schemas.sale import (
     SaleCreate,
@@ -59,6 +59,14 @@ def _to_sale_out(db: Session, sale: Sale, current_user: User | None = None) -> S
         .where(SaleItem.sale_id == sale.id)
     ).all()
 
+    returned = dict(
+        db.execute(
+            select(SaleReturn.sale_item_id, func.sum(SaleReturn.quantity))
+            .where(SaleReturn.sale_item_id.in_([i.id for i in items]))
+            .group_by(SaleReturn.sale_item_id)
+        ).all()
+    )
+
     return SaleOut(
         id=sale.id,
         customer_id=sale.customer_id,
@@ -92,6 +100,7 @@ def _to_sale_out(db: Session, sale: Sale, current_user: User | None = None) -> S
                 quantity=i.quantity,
                 unit_price=i.unit_price,
                 total_price=i.total_price,
+                returned_quantity=int(returned.get(i.id, 0)),
                 medicine_name_snapshot=i.medicine_name_snapshot,
                 classification_snapshot=i.classification_snapshot,
                 controlled_schedule_snapshot=i.controlled_schedule_snapshot,

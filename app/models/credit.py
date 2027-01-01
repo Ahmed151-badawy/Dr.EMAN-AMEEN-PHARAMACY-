@@ -60,6 +60,8 @@ class CustomerPayment(Base, TimestampMixin):
         default=CustomerPaymentMethod.CASH,
     )
     notes: Mapped[str | None] = mapped_column(String(255))
+    # Sent by the till: repeating a request with the same id never records it twice
+    client_request_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), unique=True)
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

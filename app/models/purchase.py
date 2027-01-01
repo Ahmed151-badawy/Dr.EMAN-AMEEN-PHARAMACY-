@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 class PurchaseStatus(str, enum.Enum):
     ORDERED = "ordered"
+    PARTIALLY_RECEIVED = "partially_received"
     RECEIVED = "received"
     CANCELLED = "cancelled"
 
