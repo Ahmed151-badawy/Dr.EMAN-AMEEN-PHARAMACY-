@@ -107,7 +107,7 @@ def record_customer_payment(
     customer_id: uuid.UUID,
     payload: CustomerPaymentCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.PHARMACIST, UserRole.CASHIER)),
 ):
     """
     Record a customer payment against their outstanding credit balance.

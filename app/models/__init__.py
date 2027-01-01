@@ -31,11 +31,13 @@ from app.models.financial import (
     SupplierPayment,
 )
 from app.models.audit_log import AuditLog
+from app.models.login_attempt import LoginAttempt
 from app.models.inventory_import import InventoryImportSession
 
 __all__ = [
     "Base",
     "AuditLog",
+    "LoginAttempt",
     "InventoryImportSession",
     "User",
     "UserRole",

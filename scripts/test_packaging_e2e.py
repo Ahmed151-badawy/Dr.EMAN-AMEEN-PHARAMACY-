@@ -24,7 +24,7 @@ def run_tests():
         db.close()
         assert admin_user is not None, "Admin user must exist"
 
-        token = create_access_token(subject=str(admin_user.id), role=admin_user.role.value)
+        token = create_access_token(subject=str(admin_user.id), version=admin_user.token_version)
         headers = {"Authorization": f"Bearer {token}"}
         print(f"✓ Generated test auth token for admin '{admin_user.username}'")
 

@@ -45,6 +45,7 @@ from app.schemas.medicine import (
     MedicineWithStock,
     MedicinePackageUnitOut,
 )
+from app.services import audit
 from app.services import inventory as inventory_service
 from app.services import medicine_master as master_service
 
@@ -69,6 +70,29 @@ def _get_medicine_or_404(db: Session, medicine_id: uuid.UUID) -> Medicine:
     if medicine is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Medicine not found")
     return medicine
+
+
+# What the audit trail follows on a product
+_AUDITED = ("name", "barcode", "selling_price", "purchase_price", "minimum_stock", "requires_prescription", "is_controlled", "controlled_schedule", "is_active")
+
+
+def _audit_view(medicine: Medicine) -> dict:
+    view = audit.snapshot(medicine, *_AUDITED)
+    for unit in medicine.package_units:
+        view[f"price / {unit.unit_name_en}"] = unit.selling_price
+        view[f"cost / {unit.unit_name_en}"] = unit.purchase_price
+        view[f"size / {unit.unit_name_en}"] = unit.conversion_factor
+    return view
+
+
+def _for_user(out, user: User):
+    """Cashiers see selling prices only."""
+    if user.role == UserRole.CASHIER:
+        if hasattr(out, "purchase_price"):
+            out.purchase_price = None
+        for unit in getattr(out, "package_units", []):
+            unit.purchase_price = None
+    return out
 
 
 def _stock_levels(db: Session, medicine_id: uuid.UUID) -> dict[str, int]:
@@ -266,7 +290,9 @@ def add_product_subcategory(payload: ProductSubcategoryCreate, db: Session = Dep
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles(*CAN_MANAGE))],
 )
-def create_medicine(payload: MedicineCreate, db: Session = Depends(get_db)):
+def create_medicine(
+    payload: MedicineCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
     if payload.barcode:
         existing = db.scalar(select(Medicine).where(Medicine.barcode == payload.barcode))
         if existing is not None:
@@ -297,6 +323,9 @@ def create_medicine(payload: MedicineCreate, db: Session = Depends(get_db)):
     # Sync Package Units
     master_service.validate_and_apply_packaging(db, medicine, payload.package_units)
 
+    db.flush()
+    db.refresh(medicine)
+    audit.record(db, current_user, "product_created", "medicine", medicine.id, medicine.name, after=_audit_view(medicine))
     db.commit()
     return _get_medicine_or_404(db, medicine.id)
 
@@ -321,7 +350,7 @@ def list_medicines(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
     stmt = (
         select(Medicine)
@@ -422,7 +451,7 @@ def list_medicines(
     for m in medicines:
         results.append(
             MedicineWithStock(
-                **MedicineOut.model_validate(m).model_dump(),
+                **_for_user(MedicineOut.model_validate(m), current_user).model_dump(),
                 **_stock_levels(db, m.id),
             )
         )
@@ -448,7 +477,7 @@ def expiring_soon(
 
 @router.get("/barcode/{barcode}", response_model=MedicineScanResult)
 def scan_barcode(
-    barcode: str, db: Session = Depends(get_db), _current_user: User = Depends(get_current_user)
+    barcode: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
     """
     POS barcode scan flow:
@@ -491,10 +520,10 @@ def scan_barcode(
 
     batches = inventory_service.get_fefo_batches(db, medicine.id)
     return MedicineScanResult(
-        medicine=MedicineOut.model_validate(medicine),
+        medicine=_for_user(MedicineOut.model_validate(medicine), current_user),
         **_stock_levels(db, medicine.id),
-        batches_fefo=[MedicineBatchOut.model_validate(b) for b in batches],
-        matched_unit=MedicinePackageUnitOut.model_validate(matched_unit) if matched_unit else None,
+        batches_fefo=[_for_user(MedicineBatchOut.model_validate(b), current_user) for b in batches],
+        matched_unit=_for_user(MedicinePackageUnitOut.model_validate(matched_unit), current_user) if matched_unit else None,
     )
 
 
@@ -502,11 +531,11 @@ def scan_barcode(
 def get_medicine(
     medicine_id: uuid.UUID,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
     medicine = _get_medicine_or_404(db, medicine_id)
     return MedicineWithStock(
-        **MedicineOut.model_validate(medicine).model_dump(),
+        **_for_user(MedicineOut.model_validate(medicine), current_user).model_dump(),
         **_stock_levels(db, medicine.id),
     )
 
@@ -517,9 +546,13 @@ def get_medicine(
     dependencies=[Depends(require_roles(*CAN_MANAGE))],
 )
 def update_medicine(
-    medicine_id: uuid.UUID, payload: MedicineUpdate, db: Session = Depends(get_db)
+    medicine_id: uuid.UUID,
+    payload: MedicineUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     medicine = _get_medicine_or_404(db, medicine_id)
+    before = _audit_view(medicine)
 
     changes = payload.model_dump(exclude_unset=True, exclude={"active_ingredients", "package_units"})
     if "barcode" in changes and changes["barcode"]:
@@ -572,6 +605,10 @@ def update_medicine(
     if payload.package_units is not None:
         master_service.validate_and_apply_packaging(db, medicine, payload.package_units)
 
+    db.flush()
+    db.refresh(medicine)
+    audit.record(db, current_user, "product_updated", "medicine", medicine.id, medicine.name, before, _audit_view(medicine))
+
     db.commit()
     return _get_medicine_or_404(db, medicine.id)
 
@@ -581,8 +618,11 @@ def update_medicine(
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
-def deactivate_medicine(medicine_id: uuid.UUID, db: Session = Depends(get_db)):
+def deactivate_medicine(
+    medicine_id: uuid.UUID, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
     medicine = _get_medicine_or_404(db, medicine_id)
+    audit.record(db, current_user, "product_deactivated", "medicine", medicine.id, medicine.name)
     medicine.is_active = False
     db.commit()
 
@@ -627,11 +667,12 @@ def add_batch(
 def list_batches(
     medicine_id: uuid.UUID,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
     _get_medicine_or_404(db, medicine_id)
-    return db.scalars(
+    batches = db.scalars(
         select(MedicineBatch)
         .where(MedicineBatch.medicine_id == medicine_id)
         .order_by(MedicineBatch.expiry_date.asc())
     ).all()
+    return [_for_user(MedicineBatchOut.model_validate(b), current_user) for b in batches]

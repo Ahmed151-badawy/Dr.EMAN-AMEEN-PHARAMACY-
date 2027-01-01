@@ -21,6 +21,8 @@ from app.models.medicine import Medicine, MedicineBatch, MedicinePackageUnit
 from app.models.sale import PaymentMethod, Sale, SaleItem, SaleReturn, SaleStatus
 from app.models.user import User
 from app.schemas.sale import SaleCreate, SaleReturnCreate
+from app.core.selling_policy import check_discount, check_prescription
+from app.services import audit
 from app.services.credit import calculate_customer_balance
 from app.services.inventory import record_movement
 from app.core.controlled_policy import validate_controlled_sale_compliance
@@ -189,7 +191,7 @@ def _already_done(db: Session, model, request_id: uuid.UUID | None, user_id: uui
     return found
 
 
-def create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
+def create_sale(db: Session, payload: SaleCreate, cashier: User, approver: User | None = None) -> Sale:
     """Checkout. Sending the same client_request_id again returns the first sale."""
     user_id = cashier.id
     done = _already_done(db, Sale, payload.client_request_id, user_id, "user_id")
@@ -197,7 +199,7 @@ def create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
         return done
     try:
         with atomic(db):
-            sale = _create_sale(db, payload, cashier)
+            sale = _create_sale(db, payload, cashier, approver)
     except IntegrityError:
         # The same request arrived twice at the same moment and the other copy was saved first
         done = _already_done(db, Sale, payload.client_request_id, user_id, "user_id")
@@ -208,7 +210,7 @@ def create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
     return sale
 
 
-def _create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
+def _create_sale(db: Session, payload: SaleCreate, cashier: User, approver: User | None) -> Sale:
     customer: Customer | None = None
     current_credit_balance: Decimal = Decimal("0.00")
 
@@ -257,6 +259,12 @@ def _create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Discount cannot exceed the sale subtotal",
         )
+    check_discount(subtotal, payload.discount, cashier, approver)
+    check_prescription(
+        [a.medicine.name for a in all_allocations if a.medicine.requires_prescription and not a.medicine.is_controlled],
+        payload.prescription_confirmed,
+        payload.prescription_reference,
+    )
     total_amount = subtotal - payload.discount
 
     # For credit sales, validate credit limit against authoritative balance
@@ -306,6 +314,12 @@ def _create_sale(db: Session, payload: SaleCreate, cashier: User) -> Sale:
     )
     db.add(sale)
     db.flush()
+
+    if payload.discount > 0:
+        audit.record(
+            db, cashier, "discount_given", "sale", sale.id, f"#{str(sale.id)[:8]}",
+            after={"subtotal": subtotal, "discount": payload.discount, "approved_by": approver.full_name if approver else None},
+        )
 
     # Pass 2: persist sale items with authoritative unit snapshot and deduct base inventory
     for alloc in all_allocations:
@@ -431,6 +445,10 @@ def _create_return(db: Session, payload: SaleReturnCreate, user: User) -> SaleRe
             created_by=user.id,
         )
 
+    audit.record(
+        db, user, "sale_returned", "sale", sale.id, f"#{str(sale.id)[:8]}",
+        after={"item": item.medicine_name_snapshot, "quantity": payload.quantity, "refund": refund, "restocked": payload.restock, "reason": payload.reason},
+    )
     sale.status = SaleStatus.RETURNED if everything_back else SaleStatus.PARTIALLY_RETURNED
 
     if sale.payment_method == PaymentMethod.CREDIT and sale.customer_id is not None and refund > 0:

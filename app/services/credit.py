@@ -13,6 +13,7 @@ from app.models.credit import (
 )
 from app.models.customer import Customer
 from app.models.user import User
+from app.services import audit
 from app.schemas.credit import (
     CustomerCreditAccountOut,
     CustomerCreditAccountUpdate,
@@ -100,7 +101,7 @@ def update_customer_credit_account(
     db: Session,
     customer_id: uuid.UUID,
     payload: CustomerCreditAccountUpdate,
-    _admin_user: User,
+    admin: User,
 ) -> CustomerCreditAccountOut:
     """
     Admin-only: update credit limit, credit status (active/suspended/disabled),
@@ -114,12 +115,15 @@ def update_customer_credit_account(
             status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found"
         )
 
+    fields = ("credit_status", "credit_limit", "payment_terms_days")
+    before = audit.snapshot(customer, *fields)
     if payload.credit_status is not None:
         customer.credit_status = payload.credit_status
     if payload.credit_limit is not None:
         customer.credit_limit = payload.credit_limit
     if payload.payment_terms_days is not None:
         customer.payment_terms_days = payload.payment_terms_days
+    audit.record(db, admin, "credit_terms_changed", "customer", customer.id, customer.name, before, audit.snapshot(customer, *fields))
 
     db.commit()
     db.refresh(customer)

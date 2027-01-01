@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, time
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -21,6 +21,7 @@ from app.schemas.sale import (
     SaleSummary,
 )
 from app.services import sales as sales_service
+from app.services.login import check_password, client_ip
 
 router = APIRouter(prefix="/sales", tags=["sales"])
 
@@ -119,6 +120,7 @@ def _to_sale_out(db: Session, sale: Sale, current_user: User | None = None) -> S
 )
 def checkout(
     payload: SaleCreate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -129,7 +131,16 @@ def checkout(
     fully filled, the whole sale is rejected (409) with no partial stock
     deduction.
     """
-    sale = sales_service.create_sale(db, payload, current_user)
+    approver = None
+    if payload.approval:
+        try:
+            approver = check_password(db, payload.approval.username, payload.approval.password, client_ip(request))
+        except HTTPException as error:
+            if error.status_code != status.HTTP_401_UNAUTHORIZED:
+                raise
+            # 401 would log the cashier out; only the approver's password was wrong
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=error.detail) from error
+    sale = sales_service.create_sale(db, payload, current_user, approver)
     return _to_sale_out(db, sale, current_user)
 
 

@@ -24,6 +24,7 @@ from app.models.purchase import Purchase
 from app.models.sale import PaymentMethod, Sale, SaleItem, SaleReturn, SaleStatus
 from app.models.supplier import Supplier
 from app.models.user import User
+from app.services import audit
 from app.schemas.financial import (
     DailyFinancialOut,
     ExpenseCategoryBreakdownOut,
@@ -35,6 +36,9 @@ from app.schemas.financial import (
     PeriodComparisonOut,
     SupplierPaymentCreate,
 )
+
+
+EXPENSE_FIELDS = ("amount", "expense_date", "payment_method", "description", "notes", "category_id")
 
 
 def calculate_credit_receivables(db: Session) -> Decimal:
@@ -440,6 +444,8 @@ def create_expense(db: Session, payload: ExpenseCreate, user: User) -> Expense:
         created_by=user.id,
     )
     db.add(expense)
+    db.flush()
+    audit.record(db, user, "expense_created", "expense", expense.id, expense.description, after=audit.snapshot(expense, *EXPENSE_FIELDS))
     db.commit()
     db.refresh(expense)
     return expense
@@ -454,6 +460,7 @@ def update_expense(
             status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found"
         )
 
+    before = audit.snapshot(expense, *EXPENSE_FIELDS)
     if payload.category_id is not None:
         cat = db.get(ExpenseCategory, payload.category_id)
         if not cat or not cat.is_active:
@@ -472,6 +479,7 @@ def update_expense(
         expense.description = payload.description.strip()
     if payload.notes is not None:
         expense.notes = payload.notes.strip()
+    audit.record(db, user, "expense_updated", "expense", expense.id, expense.description, before, audit.snapshot(expense, *EXPENSE_FIELDS))
 
     db.commit()
     db.refresh(expense)
@@ -484,6 +492,7 @@ def delete_expense(db: Session, expense_id: uuid.UUID, user: User) -> None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Expense not found"
         )
+    audit.record(db, user, "expense_deleted", "expense", expense.id, expense.description, before=audit.snapshot(expense, *EXPENSE_FIELDS))
     db.delete(expense)
     db.commit()
 

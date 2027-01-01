@@ -30,6 +30,9 @@ def main():
     parser.add_argument("--primary", action="store_true", default=None, help="Designate as primary pharmacy owner")
     args = parser.parse_args()
 
+    if len(args.password) < 8:
+        parser.error("the password needs at least 8 characters")
+
     db = SessionLocal()
     try:
         existing = db.scalar(select(User).where(User.username == args.username))

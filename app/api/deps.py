@@ -30,7 +30,7 @@ def get_current_user(
         raise credentials_error
 
     user = db.get(User, user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or payload.get("ver") != user.token_version:
         raise credentials_error
 
     return user

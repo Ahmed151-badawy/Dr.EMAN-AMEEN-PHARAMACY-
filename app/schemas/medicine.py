@@ -27,7 +27,7 @@ class MedicineBatchOut(BaseModel):
     batch_number: str | None
     expiry_date: date
     quantity: int
-    purchase_price: Decimal
+    purchase_price: Decimal | None  # hidden from cashiers
     supplier_id: uuid.UUID | None
 
 
@@ -220,7 +220,7 @@ class MedicinePackageUnitOut(BaseModel):
     unit_name_ar: str
     conversion_factor: Decimal
     selling_price: Decimal
-    purchase_price: Decimal
+    purchase_price: Decimal | None  # hidden from cashiers
     barcode: str | None
     is_base_unit: bool
     is_default_dispense: bool
@@ -408,7 +408,7 @@ class MedicineOut(BaseModel):
     sku: str | None = None
 
     selling_price: Decimal
-    purchase_price: Decimal
+    purchase_price: Decimal | None  # hidden from cashiers
     minimum_stock: int
     requires_prescription: bool
     is_controlled: bool = False

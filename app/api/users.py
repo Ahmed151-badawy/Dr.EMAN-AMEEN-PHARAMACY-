@@ -8,6 +8,9 @@ from app.core.database import get_db
 from app.core.security import hash_password
 from app.models.user import User, UserRole
 from app.schemas.user import UserCreate, UserUpdate, UserOut
+from app.services import audit
+
+AUDITED = ("username", "full_name", "role", "is_active")
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -16,9 +19,10 @@ router = APIRouter(prefix="/users", tags=["users"])
     "",
     response_model=UserOut,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_primary_admin)],
 )
-def create_user(payload: UserCreate, db: Session = Depends(get_db)):
+def create_user(
+    payload: UserCreate, db: Session = Depends(get_db), current_user: User = Depends(require_primary_admin)
+):
     """Primary-admin only: create a staff account (pharmacist, cashier, inventory
     manager, or another admin)."""
 
@@ -36,6 +40,8 @@ def create_user(payload: UserCreate, db: Session = Depends(get_db)):
         is_primary_admin=False,
     )
     db.add(user)
+    db.flush()
+    audit.record(db, current_user, "user_created", "user", user.id, user.username, after=audit.snapshot(user, *AUDITED))
     db.commit()
     db.refresh(user)
     return user
@@ -54,9 +60,13 @@ def list_users(db: Session = Depends(get_db)):
 @router.patch(
     "/{user_id}",
     response_model=UserOut,
-    dependencies=[Depends(require_primary_admin)],
 )
-def update_user(user_id: uuid.UUID, payload: UserUpdate, db: Session = Depends(get_db)):
+def update_user(
+    user_id: uuid.UUID,
+    payload: UserUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_primary_admin),
+):
     """Primary-admin only: update staff account details, role, status, or password."""
     user = db.get(User, user_id)
     if user is None:
@@ -74,14 +84,18 @@ def update_user(user_id: uuid.UUID, payload: UserUpdate, db: Session = Depends(g
                 detail="Primary owner role cannot be changed from Admin",
             )
 
+    before = audit.snapshot(user, *AUDITED)
     if payload.full_name is not None:
         user.full_name = payload.full_name
     if payload.role is not None:
         user.role = payload.role
     if payload.is_active is not None:
         user.is_active = payload.is_active
-    if payload.password is not None and payload.password.strip():
-        user.password_hash = hash_password(payload.password.strip())
+    if payload.password is not None:
+        user.password_hash = hash_password(payload.password)
+        user.token_version += 1  # anyone still logged in with the old password is logged out
+        audit.record(db, current_user, "password_reset", "user", user.id, user.username)
+    audit.record(db, current_user, "user_updated", "user", user.id, user.username, before, audit.snapshot(user, *AUDITED))
 
     db.commit()
     db.refresh(user)
@@ -91,12 +105,12 @@ def update_user(user_id: uuid.UUID, payload: UserUpdate, db: Session = Depends(g
 @router.delete(
     "/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_primary_admin)],
 )
 def delete_user(
     user_id: uuid.UUID,
     permanent: bool = False,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_primary_admin),
 ):
     """Primary-admin only: delete a staff account.
     If permanent=True, permanently removes the user account from the database.
@@ -112,6 +126,15 @@ def delete_user(
             detail="Primary owner account cannot be deactivated or deleted",
         )
 
+    audit.record(
+        db,
+        current_user,
+        "user_deleted" if permanent else "user_deactivated",
+        "user",
+        user.id,
+        user.username,
+        before=audit.snapshot(user, *AUDITED),
+    )
     if permanent:
         db.delete(user)
     else:

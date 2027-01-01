@@ -27,6 +27,7 @@ from app.schemas.purchase import (
     WRITE_OFF_REASONS,
     WriteOffRequest,
 )
+from app.services import audit
 from app.services.inventory import record_movement
 
 
@@ -288,6 +289,10 @@ def write_off_stock(db: Session, payload: WriteOffRequest, user: User) -> None:
             ),
         )
 
+    audit.record(
+        db, user, "stock_written_off", "batch", batch.id, f"{batch.medicine.name} / {batch.batch_number or '-'}",
+        after={"quantity": payload.quantity, "was": batch.quantity, "reason": payload.reason, "notes": payload.notes},
+    )
     batch.quantity -= payload.quantity
 
     record_movement(

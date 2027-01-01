@@ -32,7 +32,7 @@ Write-Host ""
 Write-Host "Checking health endpoint at http://localhost:$apiPort/health..." -ForegroundColor Yellow
 try {
     $res = Invoke-RestMethod -Uri "http://localhost:$apiPort/health" -Method Get -TimeoutSec 3 -ErrorAction Stop
-    Write-Host "[ONLINE] API Status: $($res.status) | App: $($res.app) | Env: $($res.env)" -ForegroundColor Green
+    Write-Host "[ONLINE] API Status: $($res.status) | App: $($res.app)" -ForegroundColor Green
 } catch {
     Write-Host "[OFFLINE] Could not reach backend API at http://localhost:$apiPort/health" -ForegroundColor Red
 }

@@ -16,12 +16,22 @@ class SaleItemRequest(BaseModel):
     package_unit_id: uuid.UUID | None = None
 
 
+class Approval(BaseModel):
+    """A manager typing their own login at the till to allow a larger discount."""
+
+    username: str = Field(max_length=50)
+    password: str = Field(max_length=72)
+
+
 class SaleCreate(BaseModel):
     customer_id: uuid.UUID | None = None  # null = walk-in / no customer on file
     payment_method: PaymentMethod = PaymentMethod.CASH
     discount: Decimal = Field(default=Decimal("0"), ge=0)
     items: list[SaleItemRequest] = Field(min_length=1)
     client_request_id: uuid.UUID | None = None
+    approval: Approval | None = None
+    # The seller has seen the prescription for the items that need one
+    prescription_confirmed: bool = False
 
     # Controlled Medicines Audit Trail & Purchaser Attribution
     purchaser_name: str | None = Field(default=None, max_length=150)

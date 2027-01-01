@@ -42,7 +42,7 @@ if not admin:
     print("[ERROR] Admin user not found in database!")
     sys.exit(1)
 
-token = create_access_token(subject=str(admin.id), role=admin.role.value)
+token = create_access_token(subject=str(admin.id), version=admin.token_version)
 headers = {"Authorization": f"Bearer {token}"}
 print(f"✓ Authenticated as '{admin.username}' (User ID: {admin.id})")
 
