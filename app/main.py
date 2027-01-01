@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from app.core.config import settings
 from app.modules.alerts.api import router as alerts
@@ -50,6 +50,13 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
+
+
+@app.exception_handler(OperationalError)
+async def busy_or_down(_request: Request, error: OperationalError):
+    """Two requests blocked each other, or the database is not reachable. Nothing was saved."""
+    logger.error("Database problem: %s", error.orig)
+    return JSONResponse(status_code=503, content={"detail": "The system is busy. Nothing was saved; try again."})
 
 
 @app.exception_handler(IntegrityError)

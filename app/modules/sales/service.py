@@ -14,7 +14,6 @@ from app.modules.credit.models import (
     CreditTransactionType,
     CustomerCreditTransaction,
 )
-from app.core.config import settings
 from app.core.money import ZERO, dec, money
 from app.core.transaction import atomic
 from app.modules.stock.models import MovementReason
@@ -29,7 +28,7 @@ from app.modules.shifts import service as shifts
 from app.modules.shifts.models import CashShift
 from app.modules.credit.service import calculate_customer_balance
 from app.modules.stock.service import record_movement
-from app.modules.sales.controlled_policy import validate_controlled_sale_compliance
+from app.modules.sales.controlled_policy import get_schedule_policy, validate_controlled_sale_compliance
 
 
 @dataclass
@@ -185,6 +184,12 @@ def _allocate_fefo_item(
     return allocations
 
 
+def _asks_for_prescription(medicine: Medicine) -> bool:
+    """The rules for its controlled schedule already demand a prescription number."""
+    policy = get_schedule_policy(medicine.controlled_schedule) if medicine.is_controlled else None
+    return policy is not None and policy.requires_prescription_ref
+
+
 def _already_done(db: Session, model, request_id: uuid.UUID | None, user_id: uuid.UUID, owner_column):
     """The record made by an earlier copy of the same request, if there is one."""
     if request_id is None:
@@ -241,7 +246,11 @@ def _create_sale(db: Session, payload: SaleCreate, cashier: User, approver: User
 
         current_credit_balance = calculate_customer_balance(db, customer.id)
     elif payload.customer_id is not None:
-        if db.get(Customer, payload.customer_id) is None:
+        # Before the stock, as credit sales do: a fixed order means two sales cannot block each other
+        known = db.scalar(
+            select(Customer.id).where(Customer.id == payload.customer_id).with_for_update(read=True, key_share=True)
+        )
+        if known is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found"
             )
@@ -265,7 +274,7 @@ def _create_sale(db: Session, payload: SaleCreate, cashier: User, approver: User
         )
     check_discount(subtotal, payload.discount, cashier, approver)
     check_prescription(
-        [a.medicine.name for a in all_allocations if a.medicine.requires_prescription and not a.medicine.is_controlled],
+        [a.medicine.name for a in all_allocations if a.medicine.requires_prescription and not _asks_for_prescription(a.medicine)],
         payload.prescription_confirmed,
         payload.prescription_reference,
     )
@@ -302,17 +311,13 @@ def _create_sale(db: Session, payload: SaleCreate, cashier: User, approver: User
     if (payload.payment_method == PaymentMethod.INSURANCE) != (payload.insurance is not None):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "An insurance sale needs the insurance company and member number")
     if payload.insurance:
-        if db.get(InsuranceCompany, payload.insurance.company_id) is None:
+        company = db.get(InsuranceCompany, payload.insurance.company_id)
+        if company is None or not company.is_active:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Insurance company not found")
         if payload.insurance.covered_amount > total_amount:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "The insurance cannot cover more than the total")
 
-    shift = shifts.open_shift_of(db, cashier)
-    if shift is None and settings.REQUIRE_OPEN_SHIFT:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            {"code": "no_open_shift", "message_en": "Open your shift before selling.", "message_ar": "افتح الوردية أولاً قبل البيع."},
-        )
+    shift = shifts.shift_for_cash(db, cashier)
 
     sale = Sale(
         shift_id=shift.id if shift else None,
@@ -413,6 +418,9 @@ def _create_return(db: Session, payload: SaleReturnCreate, user: User) -> SaleRe
     )
     if sale.status == SaleStatus.VOID:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This sale was cancelled")
+    if sale.customer_id is not None:
+        # Same order as a new sale: the customer before the stock
+        db.scalar(select(Customer.id).where(Customer.id == sale.customer_id).with_for_update())
     item = next(i for i in sale.items if i.id == payload.sale_item_id)
 
     previous = db.scalars(
@@ -455,7 +463,8 @@ def _create_return(db: Session, payload: SaleReturnCreate, user: User) -> SaleRe
         insurer_part = claim.amount_covered if everything_back else min(money(refund * covered / sale_total), claim.amount_covered)
         claim.amount_covered -= insurer_part
         claim.returned_amount += insurer_part
-    shift = shifts.open_shift_of(db, user)
+    gives_cash = sale.payment_method in (PaymentMethod.CASH, PaymentMethod.INSURANCE) and refund > insurer_part
+    shift = shifts.shift_for_cash(db, user) if gives_cash else shifts.open_shift_of(db, user)
 
     sale_return = SaleReturn(
         insurer_part=insurer_part,
@@ -498,7 +507,6 @@ def _create_return(db: Session, payload: SaleReturnCreate, user: User) -> SaleRe
     sale.status = SaleStatus.RETURNED if everything_back else SaleStatus.PARTIALLY_RETURNED
 
     if sale.payment_method == PaymentMethod.CREDIT and sale.customer_id is not None and refund > 0:
-        db.scalar(select(Customer.id).where(Customer.id == sale.customer_id).with_for_update())
         # Below zero means the pharmacy owes the customer, who had already paid
         balance = calculate_customer_balance(db, sale.customer_id) - refund
         db.add(
@@ -554,6 +562,8 @@ def void_sale(db: Session, sale_id: uuid.UUID, reason: str, user: User) -> Sale:
             if shift.closed_at is not None:
                 raise HTTPException(status.HTTP_409_CONFLICT, "The shift of this sale is closed. Use a return instead.")
 
+        if sale.customer_id is not None:
+            db.scalar(select(Customer.id).where(Customer.id == sale.customer_id).with_for_update())
         batch_ids = {i.batch_id for i in sale.items}
         batches = {
             b.id: b
@@ -579,7 +589,6 @@ def void_sale(db: Session, sale_id: uuid.UUID, reason: str, user: User) -> Sale:
                 notes=reason,
             )
         if sale.payment_method == PaymentMethod.CREDIT and sale.customer_id and sale.total_amount > 0:
-            db.scalar(select(Customer.id).where(Customer.id == sale.customer_id).with_for_update())
             db.add(
                 CustomerCreditTransaction(
                     customer_id=sale.customer_id,

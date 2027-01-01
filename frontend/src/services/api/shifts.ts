@@ -35,6 +35,7 @@ export const shiftsApi = {
   list: (params: { from_date?: string; to_date?: string; limit?: number; offset?: number } = {}) =>
     apiRequest<Shift[]>("/shifts", { params }),
   open: (opening_cash: string) => post<Shift>("/shifts/open", { opening_cash }),
-  moveCash: (id: string, amount: string, reason: string) => post<Shift>(`/shifts/${id}/cash`, { amount, reason }),
+  moveCash: (id: string, amount: string, reason: string, client_request_id: string) =>
+    post<Shift>(`/shifts/${id}/cash`, { amount, reason, client_request_id }),
   close: (id: string, counted_cash: string, notes?: string) => post<Shift>(`/shifts/${id}/close`, { counted_cash, notes: notes || null }),
 };

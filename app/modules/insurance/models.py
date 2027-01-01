@@ -48,6 +48,7 @@ class InsuranceClaim(Base, TimestampMixin):
         str_enum(ClaimStatus, "insurance_claim_status"), nullable=False, default=ClaimStatus.PENDING, index=True
     )
     amount_paid: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False, default=0)
+    # The day the company paid or refused
     paid_on: Mapped[date | None] = mapped_column(Date, index=True)
     notes: Mapped[str | None] = mapped_column(String(500))
 

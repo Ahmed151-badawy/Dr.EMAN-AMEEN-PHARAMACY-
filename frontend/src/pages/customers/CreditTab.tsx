@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { DollarSign, Settings2 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
@@ -9,17 +9,20 @@ import { ListState } from "../sales/ListState";
 import { Money } from "../sales/Money";
 import { BalanceAmount } from "./BalanceAmount";
 import { CreditStatusBadge } from "./CreditStatusBadge";
+import { PayoutDialog } from "./PayoutDialog";
 import { Tile } from "./Tile";
 
 interface CreditTabProps {
+  customerId: string;
   credit: UseQueryResult<CustomerCreditAccount>;
   onPay?: (owed: number) => void;
   onConfigure?: (credit: CustomerCreditAccount) => void;
 }
 
-export const CreditTab: React.FC<CreditTabProps> = ({ credit, onPay, onConfigure }) => {
+export const CreditTab: React.FC<CreditTabProps> = ({ customerId, credit, onPay, onConfigure }) => {
   const { t } = useI18n();
   const account = credit.data;
+  const [payout, setPayout] = useState<number | null>(null);
   return (
     <ListState query={credit}>
       {account && (
@@ -40,6 +43,11 @@ export const CreditTab: React.FC<CreditTabProps> = ({ credit, onPay, onConfigure
                   leftIcon={<DollarSign size={16} />}
                 >
                   {t("customers.recordPayment")}
+                </Button>
+              )}
+              {onPay && num(account.outstanding_balance) < 0 && (
+                <Button size="sm" onClick={() => setPayout(-num(account.outstanding_balance))} leftIcon={<DollarSign size={16} />}>
+                  {t("customers.payout")}
                 </Button>
               )}
               {onConfigure && (
@@ -70,6 +78,7 @@ export const CreditTab: React.FC<CreditTabProps> = ({ credit, onPay, onConfigure
                 : "-"}
             </Tile>
           </div>
+          {payout !== null && <PayoutDialog customerId={customerId} owed={payout} onClose={() => setPayout(null)} />}
         </div>
       )}
     </ListState>

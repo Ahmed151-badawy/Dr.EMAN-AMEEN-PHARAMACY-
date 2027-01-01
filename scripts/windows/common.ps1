@@ -4,12 +4,12 @@ function Import-PharmacyEnv {
     param([string]$ProjectRoot)
     $envFile = Join-Path $ProjectRoot ".env"
     if (-not (Test-Path $envFile)) { return }
-    foreach ($raw in Get-Content $envFile) {
+    foreach ($raw in Get-Content $envFile -Encoding UTF8) {
         $line = $raw.Trim()
         if ($line -and -not $line.StartsWith("#") -and $line.Contains("=")) {
             $parts = $line.Split("=", 2)
             if ($parts[0].Trim()) {
-                [Environment]::SetEnvironmentVariable($parts[0].Trim(), $parts[1].Trim(), "Process")
+                [Environment]::SetEnvironmentVariable($parts[0].Trim(), $parts[1].Trim().Trim('"').Trim("'"), "Process")
             }
         }
     }

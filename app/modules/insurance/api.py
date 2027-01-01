@@ -116,12 +116,16 @@ def update_claim(claim_id: uuid.UUID, payload: ClaimUpdate, db: Session = Depend
         fields = ("status", "amount_paid", "paid_on", "notes")
         before = audit.snapshot(claim, *fields)
         paid = payload.status == ClaimStatus.PAID
-        amount = (claim.amount_covered if payload.amount_paid is None else payload.amount_paid) if paid else Decimal("0")
+        answered = payload.status in (ClaimStatus.PAID, ClaimStatus.REJECTED)
+        same = payload.status == claim.status  # only a note changed: amount and day stay
+        amount = Decimal("0")
+        if paid:
+            amount = payload.amount_paid if payload.amount_paid is not None else (claim.amount_paid if same else claim.amount_covered)
         if amount > claim.amount_covered:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "The payment is larger than the claim")
         claim.status = payload.status
         claim.amount_paid = amount
-        claim.paid_on = (payload.paid_on or date.today()) if paid else None
+        claim.paid_on = (payload.paid_on or (claim.paid_on if same else None) or date.today()) if answered else None
         claim.notes = payload.notes if payload.notes is not None else claim.notes
         audit.record(db, user, "claim_updated", "claim", claim.id, claim.company.name, before, audit.snapshot(claim, *fields))
     return _out(claim)

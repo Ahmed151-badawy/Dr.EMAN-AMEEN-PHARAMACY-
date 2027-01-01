@@ -28,6 +28,7 @@ class MoveCash(BaseModel):
 
     amount: Decimal = Amount
     reason: str = Field(min_length=1, max_length=255)
+    client_request_id: uuid.UUID | None = None
 
 
 class CloseShift(BaseModel):
@@ -111,7 +112,7 @@ def open_shift(payload: OpenShift, db: Session = Depends(get_db), user: User = D
 
 @router.post("/{shift_id}/cash", response_model=ShiftOut)
 def move_cash(shift_id: uuid.UUID, payload: MoveCash, db: Session = Depends(get_db), user: User = Depends(seller)):
-    return _out(db, service.move_cash(db, user, shift_id, payload.amount, payload.reason), user)
+    return _out(db, service.move_cash(db, user, shift_id, payload.amount, payload.reason, payload.client_request_id), user)
 
 
 @router.post("/{shift_id}/close", response_model=ShiftOut)

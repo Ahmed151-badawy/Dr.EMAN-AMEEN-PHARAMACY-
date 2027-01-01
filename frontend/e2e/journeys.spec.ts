@@ -147,6 +147,22 @@ test("enter opening stock with a count", async ({ page }) => {
   await expect.poll(() => shop.stock(id)).toBe(65);
 });
 
+test("money owed to a customer is paid out", async ({ page }) => {
+  const id = await shop.medicine("Owed", 90);
+  const customer = await shop.post("/customers", { name: "Owed Customer" });
+  await shop.patch(`/customers/${customer.id}/credit`, { credit_status: "active", credit_limit: "500" });
+  const sale = await shop.post<{ items: Array<{ id: string }> }>("/sales", { customer_id: customer.id, payment_method: "credit", items: [{ medicine_id: id, quantity: 1 }] });
+  await shop.post(`/customers/${customer.id}/credit/payments`, { amount: "30" });
+  await shop.post("/sales/returns", { sale_item_id: sale.items[0].id, quantity: 1 });
+  await login(page, "en");
+  await page.goto("/#/customers");
+  await page.getByRole("row").filter({ hasText: "Owed Customer" }).getByRole("button").first().click();
+  await page.getByRole("dialog").getByRole("tab", { name: /credit/i }).first().click();
+  await page.getByRole("button", { name: "Pay out in cash" }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "Pay out in cash" }).click();
+  await expect.poll(async () => Number((await shop.get<{ outstanding_balance: string }>(`/customers/${customer.id}/credit`)).outstanding_balance)).toBe(0);
+});
+
 const PAGES = ["dashboard", "pos", "shifts", "sales", "medicines", "inventory", "stock_counts", "purchases", "suppliers", "customers", "insurance", "financial", "controlled_reports", "alerts", "forecasts", "users", "audit", "settings"];
 
 for (const [width, language] of [[1366, "ar"], [390, "ar"], [390, "en"]] as const) {

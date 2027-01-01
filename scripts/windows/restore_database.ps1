@@ -26,7 +26,7 @@ if (-not $Force) {
 }
 
 Write-Host "[1/4] Saving the current data first..." -ForegroundColor Cyan
-& "$ScriptDir\backup_database.ps1"
+& "$ScriptDir\backup_database.ps1" -KeepOld
 if ($LASTEXITCODE -ne 0) { Write-Host "[ERROR] The safety backup failed, so nothing was restored." -ForegroundColor Red; exit 1 }
 
 $inside = "/tmp/pharmacy_restore.sql"

@@ -2,6 +2,7 @@ import React, { FormEvent, useId, useState } from "react";
 import { Button } from "../../components/ui/Button";
 import { Field } from "../../components/ui/Field";
 import { Modal } from "../../components/ui/Modal";
+import { newRequestId } from "../../lib/requestId";
 import { useI18n } from "../../i18n/i18nContext";
 import { WriteOffReason } from "../../services/api/inventory";
 import { MedicineBatch } from "../../types";
@@ -15,13 +16,14 @@ export const WriteOffDialog: React.FC<{ batch: WriteOffBatch; onClose: () => voi
   const { t } = useI18n();
   const formId = useId();
   const writeOff = useWriteOff(onClose);
+  const [requestId] = useState(newRequestId);
   const [reason, setReason] = useState<WriteOffReason>("expiry_write_off");
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState("");
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    writeOff.mutate({ batch_id: batch.id, quantity, reason, notes: notes.trim() || undefined });
+    writeOff.mutate({ batch_id: batch.id, quantity, reason, client_request_id: requestId, notes: notes.trim() || undefined });
   };
 
   return (

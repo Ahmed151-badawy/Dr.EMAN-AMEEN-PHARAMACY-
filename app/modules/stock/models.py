@@ -50,6 +50,7 @@ class InventoryMovement(Base, TimestampMixin):
     reference_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 
     notes: Mapped[str | None] = mapped_column(String(255))
+    client_request_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), unique=True)
 
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")

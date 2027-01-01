@@ -42,7 +42,7 @@ class ExpenseBase(BaseModel):
 
 
 class ExpenseCreate(ExpenseBase):
-    pass
+    client_request_id: uuid.UUID | None = None
 
 
 class ExpenseUpdate(BaseModel):
@@ -116,6 +116,9 @@ class FinancialSummaryOut(BaseModel):
     net_margin_pct: Decimal
     direct_paid_sales: Decimal = Decimal("0.00")
     customer_payments_collected: Decimal = Decimal("0.00")
+    customer_payouts: Decimal = Decimal("0.00")
+    # Claims refused or paid short; taken off the net profit
+    insurance_shortfall: Decimal = Decimal("0.00")
     insurance_payments: Decimal = Decimal("0.00")
     insurance_receivables: Decimal = Decimal("0.00")
     direct_return_refunds: Decimal = Decimal("0.00")
@@ -138,6 +141,7 @@ class DailyFinancialOut(BaseModel):
     gross_profit: Decimal
     expenses: Decimal
     operating_expenses: Decimal = Decimal("0.00")
+    insurance_shortfall: Decimal = Decimal("0.00")
     net_profit: Decimal
     cash_in: Decimal
     cash_inflow: Decimal = Decimal("0.00")

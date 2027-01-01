@@ -81,6 +81,7 @@ export const CustomerDialog: React.FC<CustomerDialogProps> = ({
           {tab === "overview" && <OverviewTab customerId={customerId} onViewSale={onViewSale} />}
           {tab === "credit" && (
             <CreditTab
+              customerId={customerId}
               credit={credit}
               onPay={pay}
               onConfigure={onConfigure && ((account) => onConfigure(customerId, account))}

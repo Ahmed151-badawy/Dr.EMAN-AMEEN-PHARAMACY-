@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.money import ZERO, money
 from app.core.transaction import atomic
 from app.modules.audit import service as audit
@@ -29,6 +30,17 @@ def open_shift_of(db: Session, user: User) -> CashShift | None:
         .with_for_update(read=True)
         .execution_options(populate_existing=True)
     )
+
+
+def shift_for_cash(db: Session, user: User) -> CashShift | None:
+    """The open shift that cash belongs to; refuses when a shift is compulsory and none is open."""
+    shift = open_shift_of(db, user)
+    if shift is None and settings.REQUIRE_OPEN_SHIFT:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            {"code": "no_open_shift", "message_en": "Open your shift first.", "message_ar": "افتح الوردية أولاً."},
+        )
+    return shift
 
 
 def totals(db: Session, shift: CashShift) -> dict[str, Decimal]:
@@ -101,12 +113,18 @@ def get_shift(db: Session, user: User, shift_id: uuid.UUID, lock: bool = False) 
     return shift
 
 
-def move_cash(db: Session, user: User, shift_id: uuid.UUID, amount: Decimal, reason: str) -> CashShift:
+def move_cash(
+    db: Session, user: User, shift_id: uuid.UUID, amount: Decimal, reason: str, request_id: uuid.UUID | None = None
+) -> CashShift:
     with atomic(db):
         shift = get_shift(db, user, shift_id, lock=True)
+        if request_id and db.scalar(
+            select(CashMovement.id).where(CashMovement.client_request_id == request_id, CashMovement.shift_id == shift.id)
+        ):
+            return shift
         if amount < 0 and totals(db, shift)["expected_cash"] + amount < 0:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "There is not that much cash in the drawer")
-        db.add(CashMovement(shift_id=shift.id, amount=amount, reason=reason))
+        db.add(CashMovement(shift_id=shift.id, amount=amount, reason=reason, client_request_id=request_id))
         audit.record(db, user, "cash_moved", "shift", shift.id, reason, after={"amount": amount})
     return shift
 

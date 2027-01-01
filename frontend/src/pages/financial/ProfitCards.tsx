@@ -1,7 +1,7 @@
 import React from "react";
 import { CheckCircle2, DollarSign, Layers, Receipt, TrendingDown } from "lucide-react";
 import { useI18n } from "../../i18n/i18nContext";
-import { num } from "../../lib/format";
+import { money, num } from "../../lib/format";
 import { Badge } from "../../components/ui/Badge";
 import { FinancialSummary } from "../../services/api/financial";
 import { StatCard } from "./StatCard";
@@ -26,6 +26,9 @@ export const ProfitCards: React.FC<{ summary: FinancialSummary | undefined }> = 
         <StatCard {...text("operatingExpenses")} value={summary?.operating_expenses} corner={<Receipt size={18} color="var(--color-danger)" />} />
         <StatCard {...text("netProfit")} value={summary?.net_profit} accent="success" corner={margin(summary?.net_margin_pct, summary?.net_profit, "success")} />
       </div>
+      {num(summary?.insurance_shortfall) > 0 && (
+        <p className="notice notice-warning">{t("financial.shortfall", { amount: money(summary?.insurance_shortfall) })}</p>
+      )}
     </section>
   );
 };

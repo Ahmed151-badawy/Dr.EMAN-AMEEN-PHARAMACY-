@@ -66,3 +66,8 @@ class CustomerReceivableOut(BaseModel):
     credit_limit: Decimal
     outstanding_balance: Decimal
     available_credit: Decimal
+
+
+class CreditPayout(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    client_request_id: uuid.UUID | None = None

@@ -59,6 +59,7 @@ class Expense(Base, TimestampMixin):
         default=FinancialPaymentMethod.CASH,
     )
     description: Mapped[str] = mapped_column(String(255), nullable=False)
+    client_request_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), unique=True)
     notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),

@@ -1,4 +1,5 @@
 import React, { useId, useState } from "react";
+import { newRequestId } from "../../lib/requestId";
 import { useI18n } from "../../i18n/i18nContext";
 import { today } from "../../lib/format";
 import { ExpenseCreatePayload, financialApi } from "../../services/api/financial";
@@ -17,6 +18,7 @@ export const ExpenseDialog: React.FC<{ expense?: Expense; onClose: () => void }>
   const { categories, nameOf } = useExpenseCategories();
   const formId = useId();
   const choices = categories.filter((c) => c.is_active || c.id === expense?.category_id);
+  const [requestId] = useState(newRequestId);
   const [form, setForm] = useState({
     category_id: expense?.category_id ?? "",
     amount: expense ? String(expense.amount) : "",
@@ -30,7 +32,7 @@ export const ExpenseDialog: React.FC<{ expense?: Expense; onClose: () => void }>
 
   const save = useSave({
     run: (payload: ExpenseCreatePayload) => {
-      if (!expense) return financialApi.createExpense(payload);
+      if (!expense) return financialApi.createExpense({ ...payload, client_request_id: requestId });
       // The server refuses a stopped category, so an untouched one is not sent
       const { category_id, ...rest } = payload;
       return financialApi.updateExpense(expense.id, category_id === expense.category_id ? rest : payload);

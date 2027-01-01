@@ -9,9 +9,14 @@ Write-Host " Starting Dr. Eman Ameen Pharmacy Management System" -ForegroundColo
 Write-Host "======================================================================" -ForegroundColor Cyan
 
 # 1. Verify Docker daemon is running
-try {
-    docker info 2>&1 | Out-Null
-} catch {
+function Test-Docker {
+    # Warnings on stderr must not count as "not running", so only the exit code decides
+    $ErrorActionPreference = "Continue"
+    docker info 2>$null | Out-Null
+    return $LASTEXITCODE -eq 0
+}
+
+if (-not (Test-Docker)) {
     Write-Host "[INFO] Docker Desktop is not active. Attempting to start Docker..." -ForegroundColor Yellow
     $dockerExe = "C:\Program Files\Docker\Docker\Docker Desktop.exe"
     if (Test-Path $dockerExe) {
@@ -26,11 +31,7 @@ try {
     $ready = $false
     for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep -Seconds 2
-        try {
-            docker info 2>&1 | Out-Null
-            $ready = $true
-            break
-        } catch { }
+        if (Test-Docker) { $ready = $true; break }
     }
     if (-not $ready) {
         Write-Host "[ERROR] Timed out waiting for Docker Desktop to initialize." -ForegroundColor Red

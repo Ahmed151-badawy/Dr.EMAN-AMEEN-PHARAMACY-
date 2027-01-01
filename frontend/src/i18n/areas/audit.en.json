@@ -34,5 +34,6 @@
   "insurer_created": "Insurance company added",
   "insurer_updated": "Insurance company changed",
   "claim_updated": "Claim updated",
-  "EXPORT_CONTROLLED_MEDICINES_REPORT": "Controlled report exported"
+  "EXPORT_CONTROLLED_MEDICINES_REPORT": "Controlled report exported",
+  "credit_paid_out": "Credit paid to customer"
 }

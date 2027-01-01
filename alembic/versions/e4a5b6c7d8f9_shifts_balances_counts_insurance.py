@@ -18,6 +18,9 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+REPEAT_SAFE = ('expenses', 'inventory_movements', 'customer_credit_transactions')
+
+
 def upgrade() -> None:
     op.create_table('insurance_companies',
     sa.Column('id', sa.UUID(), nullable=False),
@@ -64,9 +67,11 @@ def upgrade() -> None:
     sa.Column('shift_id', sa.UUID(), nullable=False),
     sa.Column('amount', sa.Numeric(precision=10, scale=2), nullable=False),
     sa.Column('reason', sa.String(length=255), nullable=False),
+    sa.Column('client_request_id', sa.UUID(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint('amount <> 0', name='ck_cash_movement_nonzero'),
+    sa.UniqueConstraint('client_request_id'),
     sa.ForeignKeyConstraint(['shift_id'], ['cash_shifts.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
@@ -134,10 +139,15 @@ def upgrade() -> None:
     op.create_index(op.f('ix_sales_shift_id'), 'sales', ['shift_id'], unique=False)
     op.create_foreign_key(None, 'sales', 'users', ['voided_by'], ['id'], ondelete='SET NULL')
     op.create_foreign_key(None, 'sales', 'cash_shifts', ['shift_id'], ['id'], ondelete='SET NULL')
+    for table in REPEAT_SAFE:
+        op.add_column(table, sa.Column('client_request_id', sa.UUID(), nullable=True))
+        op.create_unique_constraint(f'{table}_client_request_id_key', table, ['client_request_id'])
     op.add_column('suppliers', sa.Column('opening_balance', sa.Numeric(precision=12, scale=2), server_default='0', nullable=False))
 
 
 def downgrade() -> None:
+    for table in REPEAT_SAFE:
+        op.drop_column(table, 'client_request_id')
     op.drop_column('suppliers', 'opening_balance')
     op.drop_index(op.f('ix_sales_shift_id'), table_name='sales')
     op.drop_column('sales', 'void_reason')

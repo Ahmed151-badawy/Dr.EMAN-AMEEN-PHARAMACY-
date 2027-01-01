@@ -26,6 +26,7 @@ const CashTable: React.FC<{ summary: FinancialSummary }> = ({ summary: s }) => {
           {line(t("financial.cash.customers"), s.customer_payments_collected)}
           {line(t("financial.cash.insurers"), s.insurance_payments)}
           {line(t("financial.cash.refunds"), -num(s.direct_return_refunds))}
+          {line(t("financial.cash.payouts"), -num(s.customer_payouts))}
           {line(t("financial.kpi.cashInflow"), s.cash_inflow, "total")}
         </dl>
         <dl>

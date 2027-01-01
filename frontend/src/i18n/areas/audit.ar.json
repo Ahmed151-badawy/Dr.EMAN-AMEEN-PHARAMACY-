@@ -34,5 +34,6 @@
   "insurer_created": "إضافة شركة تأمين",
   "insurer_updated": "تعديل شركة تأمين",
   "claim_updated": "تحديث مطالبة",
-  "EXPORT_CONTROLLED_MEDICINES_REPORT": "تصدير تقرير الأدوية المراقبة"
+  "EXPORT_CONTROLLED_MEDICINES_REPORT": "تصدير تقرير الأدوية المراقبة",
+  "credit_paid_out": "صرف رصيد لعميل"
 }

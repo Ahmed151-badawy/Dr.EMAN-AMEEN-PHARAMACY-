@@ -12,10 +12,12 @@
     "customers": "Collected from credit customers",
     "insurers": "Received from insurance companies",
     "refunds": "Refunds to customers",
-    "suppliers": "Paid to suppliers"
+    "suppliers": "Paid to suppliers",
+    "payouts": "Credit paid out to customers"
   },
   "selectCategory": "Select a category",
   "expensesTotal": "All expenses in the period",
   "paymentsTotal": "All supplier payments in the period",
-  "showing": "Showing {from} to {to}"
+  "showing": "Showing {from} to {to}",
+  "shortfall": "Insurance companies refused or paid short {amount} EGP. It is already taken off the net profit."
 }

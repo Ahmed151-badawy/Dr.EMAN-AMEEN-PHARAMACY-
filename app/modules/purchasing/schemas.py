@@ -16,7 +16,7 @@ class PurchaseItemRequest(BaseModel):
 
     medicine_id: uuid.UUID
     quantity: int = Field(gt=0)
-    unit_price: Decimal = Field(ge=0)
+    unit_price: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
     package_unit_id: uuid.UUID | None = None
     batch_number: str | None = None
     expiry_date: date | None = None

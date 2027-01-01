@@ -72,6 +72,7 @@ def record_movement(
     reference_id: uuid.UUID | None = None,
     created_by: uuid.UUID | None = None,
     notes: str | None = None,
+    client_request_id: uuid.UUID | None = None,
 ) -> InventoryMovement:
     """
     Append-only write to the inventory ledger. Callers are responsible for
@@ -88,6 +89,7 @@ def record_movement(
         reference_id=reference_id,
         created_by=created_by,
         notes=notes,
+        client_request_id=client_request_id,
     )
     db.add(movement)
     return movement
@@ -179,6 +181,13 @@ def write_off_stock(db: Session, payload: WriteOffRequest, user: User) -> None:
             detail="Medicine batch not found",
         )
 
+    if payload.client_request_id and db.scalar(
+        select(InventoryMovement.id).where(
+            InventoryMovement.client_request_id == payload.client_request_id, InventoryMovement.batch_id == batch.id
+        )
+    ):
+        return
+
     if batch.quantity < payload.quantity:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -204,6 +213,7 @@ def write_off_stock(db: Session, payload: WriteOffRequest, user: User) -> None:
         reference_id=None,
         created_by=user.id,
         notes=payload.notes,
+        client_request_id=payload.client_request_id,
     )
 
     db.commit()

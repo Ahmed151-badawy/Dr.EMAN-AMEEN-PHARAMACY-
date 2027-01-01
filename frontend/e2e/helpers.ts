@@ -19,6 +19,10 @@ export class Shop {
     return r.json();
   }
 
+  async patch(url: string, data: unknown) {
+    expect((await this.api.patch(url, { data })).ok()).toBeTruthy();
+  }
+
   async get<T>(url: string): Promise<T> {
     return (await this.api.get(url)).json();
   }

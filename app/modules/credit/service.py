@@ -11,9 +11,11 @@ from app.modules.credit.models import (
     CreditTransactionType,
     CustomerCreditTransaction,
     CustomerPayment,
+    CustomerPaymentMethod,
 )
 from app.modules.customers.models import Customer
 from app.modules.users.models import User
+from app.core.transaction import atomic
 from app.modules.audit import service as audit
 from app.modules.credit.schemas import (
     CustomerCreditAccountOut,
@@ -172,7 +174,8 @@ def record_customer_payment(
 
     from app.modules.shifts import service as shifts  # shifts also reads customer payments
 
-    shift = shifts.open_shift_of(db, cashier)
+    in_cash = payload.payment_method == CustomerPaymentMethod.CASH
+    shift = shifts.shift_for_cash(db, cashier) if in_cash else shifts.open_shift_of(db, cashier)
 
     # 1. Create Payment record
     payment = CustomerPayment(
@@ -203,6 +206,47 @@ def record_customer_payment(
     db.commit()
     db.refresh(payment)
     return payment
+
+
+def pay_out_credit(
+    db: Session, customer_id: uuid.UUID, amount: Decimal, request_id: uuid.UUID | None, cashier: User
+) -> CustomerCreditAccountOut:
+    """Give a customer, in cash, what the pharmacy owes them after a return."""
+    from app.modules.shifts import service as shifts
+    from app.modules.shifts.models import CashMovement
+
+    with atomic(db):
+        customer = db.scalar(select(Customer).where(Customer.id == customer_id).with_for_update())
+        if customer is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Customer not found")
+        repeated = request_id and db.scalar(
+            select(CustomerCreditTransaction.id).where(
+                CustomerCreditTransaction.client_request_id == request_id,
+                CustomerCreditTransaction.customer_id == customer.id,
+            )
+        )
+        if not repeated:
+            balance = calculate_customer_balance(db, customer.id)
+            if amount > -balance:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST, f"The pharmacy owes this customer {max(ZERO, -balance)} only"
+                )
+            shift = shifts.shift_for_cash(db, cashier)
+            db.add(
+                CustomerCreditTransaction(
+                    customer_id=customer.id,
+                    transaction_type=CreditTransactionType.ADJUSTMENT,
+                    amount=amount,
+                    balance_after=balance + amount,
+                    client_request_id=request_id,
+                    notes="Credit paid out in cash",
+                    created_by=cashier.id,
+                )
+            )
+            if shift is not None:
+                db.add(CashMovement(shift_id=shift.id, amount=-amount, reason=f"Credit paid to {customer.name}"[:255]))
+            audit.record(db, cashier, "credit_paid_out", "customer", customer.id, customer.name, after={"amount": amount})
+    return get_customer_credit_summary(db, customer_id)[1]
 
 
 def list_customer_credit_transactions(

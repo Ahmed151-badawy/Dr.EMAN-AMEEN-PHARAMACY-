@@ -4,7 +4,9 @@
 param(
     [string]$BackupDir = "",
     [int]$RetentionDays = 30,
-    [int]$KeepAtLeast = 14
+    [int]$KeepAtLeast = 14,
+    # Used by the restore, which may be about to read one of the old files
+    [switch]$KeepOld
 )
 
 $ErrorActionPreference = "Stop"
@@ -65,7 +67,7 @@ if ($env:BACKUP_COPY_DIR) {
 
 # Remove old backups, but always keep the newest ones whatever their age
 foreach ($dir in @($BackupDir, $env:BACKUP_COPY_DIR)) {
-    if ($dir -and (Test-Path $dir)) {
+    if (-not $KeepOld -and $dir -and (Test-Path $dir)) {
         Get-ChildItem $dir -Filter "pharmacy_db_backup_*.sql" | Sort-Object LastWriteTime -Descending |
             Select-Object -Skip $KeepAtLeast | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$RetentionDays) } |
             Remove-Item -Force

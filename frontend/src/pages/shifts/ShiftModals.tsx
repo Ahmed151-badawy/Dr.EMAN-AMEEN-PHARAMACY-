@@ -4,6 +4,7 @@ import { useI18n } from "../../i18n/i18nContext";
 import { Button } from "../../components/ui/Button";
 import { Field } from "../../components/ui/Field";
 import { Modal } from "../../components/ui/Modal";
+import { newRequestId } from "../../lib/requestId";
 import { Shift, shiftsApi } from "../../services/api/shifts";
 
 interface Props {
@@ -14,11 +15,12 @@ interface Props {
 
 export const MoveCashModal: React.FC<Props> = ({ shift, onClose, onDone }) => {
   const { t } = useI18n();
+  const [requestId] = useState(newRequestId);
   const [out, setOut] = useState(true);
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   const save = useMutation({
-    mutationFn: () => shiftsApi.moveCash(shift.id, out ? `-${amount}` : amount, reason.trim()),
+    mutationFn: () => shiftsApi.moveCash(shift.id, out ? `-${amount}` : amount, reason.trim(), requestId),
     onSuccess: onDone,
   });
   const ready = Number(amount) > 0 && reason.trim();

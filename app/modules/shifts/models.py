@@ -47,5 +47,6 @@ class CashMovement(Base, TimestampMixin):
     )
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     reason: Mapped[str] = mapped_column(String(255), nullable=False)
+    client_request_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), unique=True)
 
     __table_args__ = (CheckConstraint("amount <> 0", name="ck_cash_movement_nonzero"),)

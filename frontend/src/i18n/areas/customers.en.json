@@ -2,5 +2,8 @@
   "creditInFavour": "Credit in the customer's favour",
   "phonePlaceholder": "e.g. 01012345678",
   "paymentNotesPlaceholder": "e.g. transfer no. 12345",
-  "creditLimitInvalid": "The credit limit must be zero or more"
+  "creditLimitInvalid": "The credit limit must be zero or more",
+  "payout": "Pay out in cash",
+  "payoutText": "The pharmacy owes this customer {amount} EGP. Hand over the cash, then confirm.",
+  "payoutDone": "{amount} EGP paid to the customer."
 }

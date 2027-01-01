@@ -43,6 +43,7 @@ class WriteOffRequest(BaseModel):
         )
     )
     notes: str | None = Field(default=None, max_length=255)
+    client_request_id: uuid.UUID | None = None
 
 
 class InventoryMovementOut(BaseModel):

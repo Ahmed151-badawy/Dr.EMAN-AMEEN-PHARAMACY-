@@ -7,7 +7,7 @@ from sqlalchemy import select, func, case, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.money import ZERO, dec, money
-from app.modules.credit.models import CustomerPayment
+from app.modules.credit.models import CreditTransactionType, CustomerCreditTransaction, CustomerPayment
 from app.modules.customers.models import Customer
 from app.modules.finance.models import (
     Expense,
@@ -16,7 +16,7 @@ from app.modules.finance.models import (
     SupplierPayment,
 )
 from app.modules.catalogue.models import MedicineBatch
-from app.modules.purchasing.models import Purchase
+from app.modules.purchasing.models import Purchase, PurchaseStatus
 from app.modules.sales.models import PaymentMethod, Sale, SaleItem, SaleReturn, SaleStatus
 from app.modules.suppliers.models import Supplier
 from app.modules.users.models import User
@@ -60,7 +60,8 @@ def calculate_inventory_value(db: Session) -> Decimal:
 _BUCKET = (
     "gross_sales", "discounts", "sales", "direct_sales", "sold_cost",
     "returns", "direct_returns", "returned_cost",
-    "expenses", "supplier_payments", "customer_payments", "insurance_payments",
+    "expenses", "supplier_payments", "customer_payments", "customer_payouts",
+    "insurance_payments", "insurance_shortfall",
 )
 
 
@@ -128,7 +129,25 @@ def _daily_totals(db: Session, start_date: date, end_date: date) -> dict[date, d
         "returns", "direct_returns", "returned_cost",
     )
     add(db.execute(by_day(func.date(CustomerPayment.created_at), func.sum(CustomerPayment.amount))), "customer_payments")
-    add(db.execute(by_day(InsuranceClaim.paid_on, func.sum(InsuranceClaim.amount_paid))), "insurance_payments")
+    add(
+        db.execute(
+            by_day(func.date(CustomerCreditTransaction.created_at), func.sum(CustomerCreditTransaction.amount)).where(
+                CustomerCreditTransaction.transaction_type == CreditTransactionType.ADJUSTMENT
+            )
+        ),
+        "customer_payouts",
+    )
+    # What an insurer refused or paid short is a loss on the day of its answer
+    add(
+        db.execute(
+            by_day(
+                InsuranceClaim.paid_on,
+                func.sum(InsuranceClaim.amount_paid),
+                func.sum(InsuranceClaim.amount_covered - InsuranceClaim.amount_paid),
+            )
+        ),
+        "insurance_payments", "insurance_shortfall",
+    )
     add(db.execute(by_day(Expense.expense_date, func.sum(Expense.amount))), "expenses")
     add(db.execute(by_day(SupplierPayment.payment_date, func.sum(SupplierPayment.amount))), "supplier_payments")
     return days
@@ -139,14 +158,18 @@ def _results(t: dict[str, Decimal]) -> dict[str, Decimal]:
     net_sales = money(t["sales"] - t["returns"])
     cogs = money(t["sold_cost"] - t["returned_cost"])
     expenses = money(t["expenses"])
-    cash_in = money(t["direct_sales"] + t["customer_payments"] + t["insurance_payments"] - t["direct_returns"])
+    shortfall = money(t["insurance_shortfall"])
+    cash_in = money(
+        t["direct_sales"] + t["customer_payments"] + t["insurance_payments"] - t["direct_returns"] - t["customer_payouts"]
+    )
     cash_out = money(expenses + t["supplier_payments"])
     return {
         "net_sales": net_sales,
         "cogs": cogs,
         "gross_profit": net_sales - cogs,
         "operating_expenses": expenses,
-        "net_profit": net_sales - cogs - expenses,
+        "insurance_shortfall": shortfall,
+        "net_profit": net_sales - cogs - expenses - shortfall,
         "cash_inflow": cash_in,
         "cash_outflow": cash_out,
         "net_cash_flow": cash_in - cash_out,
@@ -174,6 +197,7 @@ def get_financial_summary(db: Session, start_date: date, end_date: date) -> Fina
         net_margin_pct=percent(r["net_profit"]),
         direct_paid_sales=money(total["direct_sales"]),
         customer_payments_collected=money(total["customer_payments"]),
+        customer_payouts=money(total["customer_payouts"]),
         insurance_payments=money(total["insurance_payments"]),
         insurance_receivables=_insurance_receivables(db),
         direct_return_refunds=money(total["direct_returns"]),
@@ -401,6 +425,10 @@ def list_expenses(
 
 
 def create_expense(db: Session, payload: ExpenseCreate, user: User) -> Expense:
+    if payload.client_request_id:
+        done = db.scalar(select(Expense).where(Expense.client_request_id == payload.client_request_id))
+        if done is not None:
+            return done
     cat = db.get(ExpenseCategory, payload.category_id)
     if not cat or not cat.is_active:
         raise HTTPException(
@@ -413,6 +441,7 @@ def create_expense(db: Session, payload: ExpenseCreate, user: User) -> Expense:
         amount=payload.amount,
         expense_date=payload.expense_date,
         payment_method=payload.payment_method,
+        client_request_id=payload.client_request_id,
         description=payload.description.strip(),
         notes=payload.notes.strip() if payload.notes else None,
         created_by=user.id,
@@ -509,7 +538,7 @@ def list_supplier_payments(
 def create_supplier_payment(
     db: Session, payload: SupplierPaymentCreate, user: User
 ) -> SupplierPayment:
-    supplier = db.scalar(select(Supplier).where(Supplier.id == payload.supplier_id).with_for_update())
+    supplier = db.scalar(select(Supplier).where(Supplier.id == payload.supplier_id).with_for_update(key_share=True))
     if not supplier:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Supplier not found"
@@ -525,6 +554,13 @@ def create_supplier_payment(
         if not purchase or purchase.supplier_id != supplier.id:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="This supplier has no such purchase order"
+            )
+        if purchase.status == PurchaseStatus.CANCELLED:
+            raise HTTPException(status.HTTP_409_CONFLICT, "This order was cancelled")
+        if not purchase.counts_toward_balance:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "This invoice was imported and is not followed here. Add it to the supplier's opening balance instead.",
             )
         paid = money(
             db.scalar(select(func.sum(SupplierPayment.amount)).where(SupplierPayment.purchase_id == purchase.id))

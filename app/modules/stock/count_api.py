@@ -181,6 +181,16 @@ def save_line(count_id: uuid.UUID, payload: LineIn, db: Session = Depends(get_db
             medicine = db.get(Medicine, payload.medicine_id) if payload.medicine_id else None
             if medicine is None or payload.expiry_date is None:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "A new batch needs a medicine and an expiry date")
+            number = (payload.batch_number or "").strip() or None
+            line = db.scalar(
+                select(StockCountLine).where(
+                    StockCountLine.count_id == count_id,
+                    StockCountLine.batch_id.is_(None),
+                    StockCountLine.medicine_id == medicine.id,
+                    StockCountLine.expiry_date == payload.expiry_date,
+                    StockCountLine.batch_number.is_not_distinct_from(number),
+                )
+            )
             cost = payload.unit_cost
             if cost is None:
                 # What the newest batch cost, or the price list when there is no batch yet
@@ -193,11 +203,13 @@ def save_line(count_id: uuid.UUID, payload: LineIn, db: Session = Depends(get_db
             if cost is None:
                 base = next((u for u in medicine.package_units if u.is_base_unit), None)
                 cost = base.purchase_price if base else medicine.purchase_price
-            line = StockCountLine(
-                count_id=count_id, medicine_id=medicine.id, batch_number=payload.batch_number,
-                expiry_date=payload.expiry_date, unit_cost=unit_cost(cost), expected_quantity=0,
-            )
-            db.add(line)
+            if line is None:
+                line = StockCountLine(
+                    count_id=count_id, medicine_id=medicine.id, batch_number=number,
+                    expiry_date=payload.expiry_date, expected_quantity=0,
+                )
+                db.add(line)
+            line.unit_cost = unit_cost(cost)
         line.counted_quantity, line.counted_by = payload.counted_quantity, user.id
         line.updated_at = datetime.now(timezone.utc)
         db.flush()

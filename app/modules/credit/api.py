@@ -7,6 +7,7 @@ from app.modules.users.permissions import get_current_user, require_roles
 from app.core.database import get_db
 from app.modules.users.models import User, UserRole
 from app.modules.credit.schemas import (
+    CreditPayout,
     CustomerCreditAccountOut,
     CustomerCreditAccountUpdate,
     CustomerCreditTransactionOut,
@@ -116,3 +117,14 @@ def record_customer_payment(
     return credit_service.record_customer_payment(
         db, customer_id, payload, current_user
     )
+
+
+@router.post("/customers/{customer_id}/credit/payout", response_model=CustomerCreditAccountOut)
+def pay_out_credit(
+    customer_id: uuid.UUID,
+    payload: CreditPayout,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.PHARMACIST, UserRole.CASHIER)),
+):
+    """Hand back, in cash, money the pharmacy owes a customer."""
+    return credit_service.pay_out_credit(db, customer_id, payload.amount, payload.client_request_id, current_user)

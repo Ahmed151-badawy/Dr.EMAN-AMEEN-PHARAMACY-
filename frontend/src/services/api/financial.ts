@@ -13,11 +13,16 @@ import {
 export interface FinancialSummary extends FinancialSummaryBase {
   /** Received from insurance companies in the period */
   insurance_payments: number;
+  /** Claims refused or paid short; already taken off the net profit */
+  insurance_shortfall: number;
+  /** Paid back in cash to customers the pharmacy owed */
+  customer_payouts: number;
   /** Claims the insurance companies have not paid yet, as of now */
   insurance_receivables: number;
 }
 
 export interface ExpenseCreatePayload {
+  client_request_id?: string;
   category_id: string;
   amount: number;
   expense_date: string;

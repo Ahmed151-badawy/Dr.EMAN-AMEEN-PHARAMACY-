@@ -122,6 +122,7 @@ class CustomerCreditTransaction(Base, TimestampMixin):
         ForeignKey("sale_returns.id", ondelete="SET NULL"),
         index=True,
     )
+    client_request_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), unique=True)
     notes: Mapped[str | None] = mapped_column(String(255))
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")

@@ -55,6 +55,9 @@ def list_balances(db: Session, supplier_id: uuid.UUID | None = None) -> list[Sup
             func.sum(SupplierPayment.amount).label("total"),
             func.max(SupplierPayment.payment_date).label("last"),
         )
+        .outerjoin(Purchase, Purchase.id == SupplierPayment.purchase_id)
+        # A payment for an invoice that is not followed here is not followed either
+        .where(Purchase.counts_toward_balance.is_not(False))
         .group_by(SupplierPayment.supplier_id)
         .subquery()
     )
