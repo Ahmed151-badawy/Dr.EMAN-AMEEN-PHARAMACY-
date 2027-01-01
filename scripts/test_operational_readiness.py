@@ -16,8 +16,8 @@ sys.path.insert(0, "/code")
 
 from app.core.database import SessionLocal
 from app.core.security import create_access_token
-from app.models.user import User
-from app.models.medicine import Medicine
+from app.modules.users.models import User
+from app.modules.catalogue.models import Medicine
 
 API_BASE = "http://localhost:8000"
 

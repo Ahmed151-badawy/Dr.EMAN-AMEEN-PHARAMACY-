@@ -83,7 +83,7 @@ def test_cost_of_boxes_is_the_same_in_daily_and_summary(shop):
 
 def test_profit_of_an_old_sale_does_not_change_with_the_batch_cost(shop):
     from sqlalchemy import update
-    from app.models.medicine import MedicineBatch
+    from app.modules.catalogue.models import MedicineBatch
     med = shop.medicine(("A", date.today(), 5))
     shop.sell(med, 1)
     shop.db.execute(update(MedicineBatch).values(purchase_price=9))

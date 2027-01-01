@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core.config import Settings
 from app.main import app
-from app.models.user import UserRole
+from app.modules.users.models import UserRole
 from conftest import PASSWORD
 
 

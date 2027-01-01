@@ -15,14 +15,14 @@ from sqlalchemy.orm import sessionmaker
 from fastapi import HTTPException
 
 from app.core.database import Base
-from app.models.audit_log import AuditLog
-from app.models.inventory_import import InventoryImportSession
-from app.models.medicine import Medicine, MedicineBatch, MedicinePackageUnit
-from app.models.purchase import Purchase, PurchaseItem, PurchaseStatus
-from app.models.supplier import Supplier
-from app.models.user import User, UserRole
-from app.schemas.inventory_import import ImportCommitRequest
-from app.services import inventory_import as import_service
+from app.modules.audit.models import AuditLog
+from app.modules.stock.import_models import InventoryImportSession
+from app.modules.catalogue.models import Medicine, MedicineBatch, MedicinePackageUnit
+from app.modules.purchasing.models import Purchase, PurchaseItem, PurchaseStatus
+from app.modules.suppliers.models import Supplier
+from app.modules.users.models import User, UserRole
+from app.modules.stock.import_schemas import ImportCommitRequest
+from app.modules.stock import import_service as import_service
 
 POSTGRES_TEST_URL = "postgresql+psycopg2://postgres:postgres@localhost:5432/pharmacy_migration_audit_test_db"
 

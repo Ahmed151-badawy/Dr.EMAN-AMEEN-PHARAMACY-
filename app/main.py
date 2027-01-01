@@ -8,22 +8,28 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
-from app.api import (
-    auth,
-    users,
-    medicines,
-    customers,
-    sales,
-    suppliers,
-    purchases,
-    inventory,
-    notifications,
-    forecasts,
-    credit,
-    financial,
-    reports,
-    audit,
-    system,
+from app.modules.alerts.api import router as alerts
+from app.modules.audit.api import router as audit
+from app.modules.catalogue.api import router as catalogue
+from app.modules.credit.api import router as credit
+from app.modules.customers.api import router as customers
+from app.modules.finance.api import router as finance
+from app.modules.forecasting.api import router as forecasting
+from app.modules.insurance.api import router as insurance
+from app.modules.purchasing.api import router as purchasing
+from app.modules.reports.api import router as reports
+from app.modules.sales.api import router as sales
+from app.modules.shifts.api import router as shifts
+from app.modules.stock.api import router as stock
+from app.modules.stock.count_api import router as stock_counts
+from app.modules.suppliers.api import router as suppliers
+from app.modules.system.api import router as system
+from app.modules.users.api import router as users
+from app.modules.users.auth_api import router as auth
+
+ROUTERS = (
+    auth, users, catalogue, customers, sales, suppliers, purchasing, stock, alerts, forecasting, credit,
+    finance, reports, audit, system, shifts, stock_counts, insurance,
 )
 
 # ---------------------------------------------------------------------------
@@ -83,22 +89,8 @@ async def log_requests(request: Request, call_next):
     return response
 
 
-app.include_router(auth.router)
-app.include_router(users.router)
-app.include_router(medicines.router)
-app.include_router(customers.router)
-app.include_router(sales.router)
-app.include_router(suppliers.router)
-app.include_router(purchases.router)
-app.include_router(inventory.router)
-app.include_router(notifications.router)
-app.include_router(forecasts.router)
-app.include_router(credit.router)
-app.include_router(financial.router)
-app.include_router(reports.router)
-app.include_router(audit.router)
-app.include_router(system.router)
-
+for router in ROUTERS:
+    app.include_router(router)
 
 
 @app.get("/health")

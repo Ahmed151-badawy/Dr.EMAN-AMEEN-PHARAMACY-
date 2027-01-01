@@ -7,9 +7,9 @@ from datetime import date, timedelta
 
 from sqlalchemy import select
 
-from app.models.inventory_movement import InventoryMovement, MovementReason
-from app.models.notification import Notification, NotificationType
-from app.models.sale import Sale
+from app.modules.stock.models import InventoryMovement, MovementReason
+from app.modules.alerts.models import Notification, NotificationType
+from app.modules.sales.models import Sale
 
 TODAY = date.today()
 EXPIRED = TODAY - timedelta(days=1)

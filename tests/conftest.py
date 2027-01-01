@@ -32,9 +32,9 @@ from sqlalchemy.orm import sessionmaker
 from app.core.database import Base, get_db
 from app.core.security import hash_password, pwd_context
 from app.main import app
-from app.models.inventory_movement import InventoryMovement, MovementReason
-from app.models.medicine import Medicine, MedicineBatch
-from app.models.user import User, UserRole
+from app.modules.stock.models import InventoryMovement, MovementReason
+from app.modules.catalogue.models import Medicine, MedicineBatch
+from app.modules.users.models import User, UserRole
 
 pwd_context.update(bcrypt__rounds=4)  # fast on purpose, tests only
 PASSWORD = "a-test-password"

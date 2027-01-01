@@ -10,22 +10,22 @@ import sys
 sys.path.insert(0, "/code")
 from sqlalchemy import select, delete, func
 from app.core.database import SessionLocal
-from app.models.user import User, UserRole
-from app.models.supplier import Supplier
-from app.models.customer import Customer
-from app.models.medicine import (
+from app.modules.users.models import User, UserRole
+from app.modules.suppliers.models import Supplier
+from app.modules.customers.models import Customer
+from app.modules.catalogue.models import (
     Medicine,
     MedicineBatch,
     MedicinePackageUnit,
     MedicineActiveIngredient,
 )
-from app.models.sale import Sale, SaleItem, SaleReturn
-from app.models.purchase import Purchase, PurchaseItem
-from app.models.inventory_movement import InventoryMovement
-from app.models.notification import Notification
-from app.models.demand_forecast import DemandForecast
-from app.models.credit import CustomerCreditTransaction, CustomerPayment
-from app.models.financial import Expense, SupplierPayment
+from app.modules.sales.models import Sale, SaleItem, SaleReturn
+from app.modules.purchasing.models import Purchase, PurchaseItem
+from app.modules.stock.models import InventoryMovement
+from app.modules.alerts.models import Notification
+from app.modules.forecasting.models import DemandForecast
+from app.modules.credit.models import CustomerCreditTransaction, CustomerPayment
+from app.modules.finance.models import Expense, SupplierPayment
 
 
 def clean_to_empty_catalog():

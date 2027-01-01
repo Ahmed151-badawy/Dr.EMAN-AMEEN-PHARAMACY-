@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import event, insert
 
-from app.models.medicine import Medicine, MedicineBatch
+from app.modules.catalogue.models import Medicine, MedicineBatch
 
 
 @pytest.fixture

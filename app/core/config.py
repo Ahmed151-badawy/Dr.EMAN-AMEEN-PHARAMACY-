@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     MAX_DISCOUNT_PERCENT_CASHIER: float = 5
     MAX_DISCOUNT_PERCENT_PHARMACIST: float = 20
 
+    # Refuse sales from anyone who has not opened a cash shift
+    REQUIRE_OPEN_SHIFT: bool = False
+
     BACKUP_STATUS_FILE: str = "/backups/last_backup.json"
     BACKUP_MAX_AGE_HOURS: int = 36
 

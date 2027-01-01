@@ -19,7 +19,7 @@ from sqlalchemy import select
 
 from app.core.database import SessionLocal
 from app.core.security import hash_password
-from app.models.user import User, UserRole
+from app.modules.users.models import User, UserRole
 
 
 def main():

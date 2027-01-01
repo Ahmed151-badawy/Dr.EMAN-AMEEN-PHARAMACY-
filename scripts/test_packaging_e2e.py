@@ -16,7 +16,7 @@ def run_tests():
     
     with httpx.Client(base_url=API_BASE, timeout=30.0) as client:
         from app.core.database import SessionLocal
-        from app.models.user import User, UserRole
+        from app.modules.users.models import User, UserRole
         from app.core.security import create_access_token
 
         db = SessionLocal()
@@ -419,9 +419,9 @@ def run_tests():
             # -------------------------------------------------------------------
             print("\n--- Cleanup: Purging Test Data ---")
             from app.core.database import SessionLocal
-            from app.models.sale import Sale, SaleItem, SaleReturn
-            from app.models.inventory_movement import InventoryMovement
-            from app.models.medicine import Medicine, MedicineBatch, MedicinePackageUnit
+            from app.modules.sales.models import Sale, SaleItem, SaleReturn
+            from app.modules.stock.models import InventoryMovement
+            from app.modules.catalogue.models import Medicine, MedicineBatch, MedicinePackageUnit
 
             db = SessionLocal()
             try:
